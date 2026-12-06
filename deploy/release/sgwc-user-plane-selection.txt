@@ -1,0 +1,81 @@
+Several SGW-Us per SGW-C
+
+Off by default: with no additional_user_planes the SGW-C behaves exactly as
+before (one SGW-U at pfcp_remote, sgwu_access_ip, sgwu_core_ip).
+
+Configuration, sgw-c.yaml:
+
+  primary_user_plane:            # optional; the SGW-U at pfcp_remote
+    name: core-a                 # label in metrics and events (default primary)
+    capacity: 200                # relative static capacity (default 100)
+    apns: [ims]                  # optional: only these APNs (default all)
+    tacs: [66]                   # optional: tracking areas it is close to
+    enb_ids: [74565]             # optional: macro eNodeB IDs it is close to
+  additional_user_planes:
+    - name: edge-b
+      pfcp_remote: 10.0.0.3:8805 # its PFCP address
+      access_ip: 10.77.2.12     # its S1-U address (the SGW-C hands it to eNodeBs)
+      core_ip: 10.77.3.2      # its S5-U address (handed to the PGW)
+      apns: [internet]
+      tacs: [66, 67]
+      capacity: 100
+
+All SGW-Us use one PFCP socket on the SGW-C (pfcp_listen) and the same
+address families as the primary. Each SGW-U must list the SGW-C in its
+allowed_sgwc and use its own access and core addresses.
+
+How a new PDN connection gets an SGW-U (TS 23.214 clause 5.12.3), at Create
+Session and at an SGW relocation:
+  1. SGW-Us that are associated and serve the APN are candidates.
+  2. If the UE's tracking area or eNodeB (from the ULI) is listed on some
+     candidates, only those are used; else candidates without such lists;
+     else any candidate.
+  3. Each candidate is weighed by capacity x (100 - load) x (100 - overload
+     reduction), with load and overload as the SGW-U reports them when
+     pfcp_load_control is on (deploy/release/pfcp-load-control.txt). An
+     SGW-U asking to shed 100 % takes none. New PDNs are spread in proportion
+     to the weights (smooth weighted round robin).
+  4. With no candidate, Create Session is answered #73 "No resources
+     available" (the MME tries again later).
+The SGW-U chosen stays with the PDN connection for its lifetime: every
+later PFCP operation goes to the SGW-U whose addresses the PDN's tunnels
+carry. Dedicated bearers, handovers, idle/active and indirect forwarding of
+that UE stay on the same SGW-U.
+
+Durable state: none added. The SGW-C already journals each bearer's S1-U and
+S5-U addresses; they identify the SGW-U, also after a restart. At start the
+SGW-C refuses its journal if a PDN's addresses belong to no configured SGW-U
+or to two SGW-Us ("restore that SGW-U or drain its PDNs").
+
+At start the primary SGW-U must answer (as before). An additional SGW-U that
+does not answer takes no new PDN connections; its own heartbeat loop
+associates, replays its PDN connections and sends the Association Update when
+it is reachable. Each SGW-U has its own usage-report ledger,
+<state_file>.usage.<name>.
+
+Metrics (SGW-C), labelled user_plane and address:
+  sgw_next_sgwc_user_plane_associated, _sessions, _selections_total,
+  _load_metric, _overload_reduction; NOC model sgwc.userPlanes.
+Alert LodestarSGWUserPlaneUnavailable (association down for 1 minute).
+
+What an SGW-U loss means: PDN connections on it lose user-plane traffic until
+it is back (they are replayed then), unless user_plane_failover releases
+them (deploy/release/sgwc-user-plane-failover.txt).
+
+Removing an SGW-U, or rolling back to a release without T7: an older release
+sends every PDN connection to its one SGW-U, so those on additional SGW-Us
+must be gone first.
+  1. Set drain: true on that SGW-U and restart the SGW-C (ordinary restart).
+     It takes no new PDN connections; existing ones continue. drain also
+     works on primary_user_plane.
+  2. Wait until sgw_next_sgwc_user_plane_sessions for it reads 0 (phones
+     detach or reattach elsewhere), or, with user_plane_failover set, stop
+     that SGW-U so the SGW-C releases its PDN connections.
+  3. Stop the SGW-C and run
+       sgw-c -config <current config> -check-user-plane-rollback
+     It reads the journal and fails while any PDN connection is on an SGW-U
+     other than the one at pfcp_remote.
+  4. Remove the SGW-U from the configuration, or install the older release.
+The journal format is unchanged; no converter is needed.
+
+3GPP TS 23.214 clause 5.12.3; TS 29.244 clauses 6.2.3, 6.2.4, 7.2.2.

@@ -1,0 +1,16 @@
+// Only the installed console may request a restart of its four gateway units.
+polkit.addRule(function (action, subject) {
+    if (action.id !== "org.freedesktop.systemd1.manage-units" ||
+        subject.user !== "hyperion-gateway" ||
+        subject.system_unit !== "hyperion-gateway-ui.service" ||
+        action.lookup("verb") !== "restart") {
+        return;
+    }
+    switch (action.lookup("unit")) {
+    case "hyperion-gateway@sgw-c.service":
+    case "hyperion-gateway@sgw-u.service":
+    case "hyperion-gateway@pgw-c.service":
+    case "hyperion-gateway@pgw-u.service":
+        return polkit.Result.YES;
+    }
+});

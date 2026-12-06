@@ -1,0 +1,17 @@
+management_listen: 10.200.60.4:8181
+apn: lodestartest
+pfcp_listen: 10.200.70.2:8805
+pfcp_advertise: 10.200.70.2
+allowed_pgwc: [10.200.70.1]
+s5_gtpu_listen: 10.200.50.2:2152
+allowed_sgwu: [10.200.50.1]
+tunnel_name: lspgwu0
+datapath_backend: kernel-gtp
+production: true
+ue_pool_prefix: 10.90.0.0/24
+ue_gateway: 10.90.0.1
+kernel_gtp_ownership_file: /var/lib/sgw-next-lab/pgw-u.kernel-owner
+qci1_s5_gtpu_listen: 10.200.50.3:2152
+qci1_tunnel_name: lspgwu1
+qci1_kernel_gtp_ownership_file: /var/lib/sgw-next-lab/pgw-u-qci1.kernel-owner
+state_file: /var/lib/sgw-next-lab/pgw-u.wal

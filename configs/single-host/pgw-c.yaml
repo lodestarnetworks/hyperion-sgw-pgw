@@ -1,0 +1,19 @@
+management_listen: 10.77.0.40:8180
+s5_listen: 10.77.0.40:2123
+s5_advertise: 10.77.0.40
+allowed_sgw: [10.77.0.32]
+pfcp_listen: 10.77.0.40:8805
+pfcp_advertise: 10.77.0.40
+pfcp_remote: 10.77.0.41:8805
+pgwu_user_ip: 10.77.0.41
+apn: internet
+gx_dedicated_rules: false
+ue_pool_prefix: 10.78.0.0/24
+ue_gateway: 10.78.0.1
+dns_ipv4: [10.77.0.53, 10.77.0.54]
+ipv4_link_mtu: 1400
+apn_ambr_uplink_bps: 100000000
+apn_ambr_downlink_bps: 100000000
+# Public test value. For persistent use, supply subscriber_salt_file instead.
+subscriber_salt: public-example-salt-for-lab-only
+arp_preemption_encoding: 3gpp

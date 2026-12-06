@@ -1,0 +1,31 @@
+PGW-C Gx TCP watchdog
+
+The PGW-C keeps one outstanding Diameter Device-Watchdog-Request on each
+capability-checked Gx TCP connection. Traffic from the configured PCRF on
+the supported Gx commands or a peer DWR refreshes the inactivity timer.
+The configured peer identity, connection, application and both transaction
+identifiers must match the successful DWA before the request is settled.
+The PGW-C accepts an answer delivered before the write returns. An expired
+outstanding probe closes the association. The base interval is ten seconds
+with up to two seconds of jitter in either direction. TCP handles transport
+retransmission. This changes the wire behaviour from repeated application
+probes one second apart on an otherwise idle association.
+
+The existing CER/CEA identity and application checks, local Gx journals and
+fenced logical PCRF endpoint continue to govern recovery. No new persistent
+fields are introduced. The independent S6a client in the MME has its own
+watchdog. For commissioning, exercise a peer-initiated DWR, an idle interval,
+a genuine PCRF loss, recovery of policy updates on the owning PGW and CCR-T
+on the original session. After loss of an established Gx connection, the
+PGW-C waits for three matched watchdog answers on its replacement before
+reopening policy traffic. Neither a new CCR nor inbound policy handling
+is admitted during this check.
+The first connection in a new PGW-C process uses capabilities exchange.
+Independent PCRF identities require additional peer-selection support.
+
+3GPP TS 29.212 Release 18, section 5.6.1. RFC 6733, section 5.5.
+RFC 3539, section 3.4.1.
+
+A configured PGW-C exports lodestar_pgw_gx_peer_ready and dashboard
+pgwc.gxReady. A static-policy PGW omits both. The source alert rules
+include a five-minute Gx outage alert independent of PFCP worker counts.

@@ -1,0 +1,130 @@
+Candidate PGW access over WLAN
+
+On PGW-C, allowed_epdg lists the S2b control addresses and allowed_twan
+lists the S2a control addresses. Each control address belongs to one access.
+PGW-U accepts the corresponding user-plane peers in allowed_epdgu and
+allowed_twanu. Omitting the lists leaves both interfaces off. A peer must
+have transport reachability to the configured control and user-plane sockets.
+
+The branch tests PDN attach, bearer operations, release and LTE/WLAN handover
+with simulated peers. A handover retains the PDN address while the PGW changes
+the remote tunnel and releases the old leg. A real ePDG, TWAN, handset and
+AAA server have yet to be qualified together.
+
+Handover between LTE and Wi-Fi
+
+A Create Session with the Handover Indication from the other access moves
+the PDN connection instead of replacing it: the UE keeps its address, its
+Gx session and its PGW-U session. Downlink moves to the new access at once
+(the SGW-C does not send the Modify Bearer with the Handover Indication of
+TS 23.401 clause 5.3.2.1, so the PGW does not wait for it). The old SGW,
+ePDG or TWAN then gets a Delete Bearer Request for the PDN's default bearer
+with cause 4 (LTE leg) or 10 (Wi-Fi leg), retried every 30 seconds up to
+five times. Dedicated bearers, such as a call's voice bearer, are set up
+again on the new access. The PCRF is not told about the change of access.
+
+Peer-visible changes, also with S2a and S2b off
+
+- An S5 Create Session with the Handover Indication and a non-zero PAA
+  used to get cause 68 (static address not configured). With no Wi-Fi PDN
+  connection to hand over, it now gets a new dynamic address.
+- A Create Session collides with an existing PDN connection only on the
+  same access: [IMSI, EBI, interface type] (TS 29.274 clause 7.2.1).
+- A UE that reconnects to an APN on the other access without the Handover
+  Indication still replaces its PDN connection, and the other access now
+  gets a Delete Bearer Request for it.
+- Echo Requests go to every ePDG and TWAN that holds PDN connections.
+
+Monitoring
+
+lodestar_pgw_pdn_connections{access="S5"|"S2b"|"S2a"} counts PDN
+connections per access. lodestar_pgw_handovers_total{direction},
+lodestar_pgw_handover_failures_total, lodestar_pgw_access_leg_releases_*
+and lodestar_pgw_handover_bearers_* follow handovers; the PGW-C dashboard
+model carries them as pdnsByAccess, handoversToWlan, handoversTo3gpp,
+handoverFailures, legReleases* and handoverBearers*. S2a and S2b paths
+appear in lodestar_pgw_gtpc_path_up with interface="S2b" or "S2a" and raise
+LodestarGTPCPathDown. New alerts: LodestarPGWS6bPeerUnavailable (critical:
+Wi-Fi attaches are refused), LodestarPGWHandoverFailures and
+LodestarPGWAccessLegReleaseFailures (warnings).
+
+Before enabling
+
+The 2 Dec 2026 Linux 6.8 KVM checks covered synthetic S2a and S2b access
+through the PGW-C and PGW-U daemons. Each peer received a P-CSCF address,
+exchanged one packet each way and released its PDN. The TCX counters
+confirmed both directions when enabled. The PGW-U kernel test
+TestKernelS2bTunnelFollowsTheAccessPeer passed as well.
+
+Before enabling the interfaces, qualify operator ePDG, TWAN and AAA peers
+and handset Wi-Fi calling with handover both ways during a call.
+
+Optional S6b peer
+
+The PGW-C can authorize each new WLAN PDN with one private Diameter AAA
+server. Leaving s6b out disables the interface. Single- and multi-worker
+PGW-C processes use the same settings. This example contains lab values.
+
+  s6b:
+    origin_host: pgw.lab.example
+    origin_realm: lab.example
+    peer_host: aaa.lab.example
+    peer_realm: lab.example
+    bind_ip: 10.20.0.1
+    peer_address: 10.20.0.2:3868
+    home_plmn: "00101"
+    binding_key_file: /path/to/private/s6b.key
+    register_lte: false
+
+Use a durable state_file, a private protected Diameter network and a
+stable key file accessible only by the service owner. Generate 32 random
+bytes and store their 64 hex digits in the key file. Quote the home PLMN
+to preserve leading zeros. The PGW derives the permanent WLAN NAI only
+for subscribers of that PLMN. The PGW Origin-Host must be its FQDN.
+
+On WLAN, a refusal or unavailable server rejects the registration. On
+LTE, register_lte enables advisory registration. Returning to LTE with
+register_lte off closes the WLAN AAA session with USER_MOVED. When the
+AAA server requests a release or reauthorization, the PGW checks both
+the configured peer and the NAI, records the action and answers. A valid
+RAR triggers a fresh AAR. The gateway can release a specific PDN on an
+ASR or authorization refusal. The tested profile uses GTPv2 access and a
+single private AAA peer. It does not support roaming, dynamic redirects,
+time-limited grants, downloaded APN policy or P-CSCF restoration by RAR.
+
+Monitor s6bReady, s6bBindings and the registration, refusal, failure and
+release counts on the PGW-C dashboard or their lodestar_pgw_s6b metrics.
+The session WAL holds only the opaque AAA Session-Id. An independent
+owner-only file at <state_file>.s6b encrypts the NAI, APN, PGW identity
+and pending work with AES-256-GCM. It contains no UE IP address. Back it
+up and restore it with the PGW WAL and the original binding key. Interrupted
+registration or release is reconciled against the live PDN journal on
+startup. The PGW retries termination until STA, including an AAA response
+that the same session has already been removed.
+
+Obtain Lodestar privacy approval before sending the permanent identity to
+an actual AAA service. Qualification used a local Diameter peer, including
+an application-checked TCP association, NAI-bound ASR, RAR followed by
+AAR, restart recovery and subsequent STR with the original NAI. A real
+operator AAA server and handset Wi-Fi calling remain unverified.
+
+Rollback to the reader immediately preceding WLAN support (02562ee)
+
+Hand WLAN PDNs back to LTE or release them and let old access legs clear.
+With S6b enabled, release all registered PDNs and wait until s6bBindings
+reaches zero, including outstanding STR acknowledgements.
+Stop PGW-C and retain its complete state directory and configuration. Use the
+candidate binary under the original service account to project the session
+WAL to a new path in an owner-controlled directory:
+
+  pgw-c --config /path/to/current.yaml --export-pre-wlan-wal /path/to/new.wal
+
+The command refuses an active WAL owner or an existing destination. When
+preparing the previous release, keep the matching Gx, charging, peer and
+recovery sidecars from the same stopped snapshot. Restore the previous YAML
+without allowed_epdg or allowed_twan and restore the predecessor PGW-U
+configuration without allowed_epdgu or allowed_twanu. Remove the s6b
+block from the predecessor YAML and retain the encrypted ledger and key with
+the original stopped backup. To disable S6b on this candidate, verify the
+stopped export and archive the drained .s6b file before starting without it. The projected WAL
+retains LTE PDNs and the boot counter. The predecessor has no S6b support.

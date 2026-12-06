@@ -1,0 +1,8 @@
+/bin/
+*.log
+*.wal
+/console-state/
+*.yaml.bak
+.gateway-ui-*.yaml
+.gateway-backup-*
+admin-password

@@ -1,0 +1,20 @@
+Sxb online charging grants
+
+The PGW-C PFCP client accepts Gy rating-group grants on explicit session
+establishment and update requests. Both directions of a charged bearer
+reference its ordinary telemetry URR and a second charging URR. A grant
+carries the granted volume dimensions, duration and their reporting
+thresholds. A zero-volume grant is distinct from an unlimited grant.
+Each CCA-U changes only the rating groups requested in its CCR-U. Omission
+of a requested controlled group blocks that group. An unrelated grant keeps
+its already consumed volume and time, even if the OCS repeats its MSCC.
+
+The PGW-C sends a quota replacement once. A PFCP timeout or a PGW-C crash
+while installation is unconfirmed schedules PDN release because a repeated
+Update URR could restore already spent units. A subsequent attach requests fresh
+credit. Machines running the preceding release can read this recovery intent
+from the existing Gy journal format.
+
+The PGW-C sends these rules only for APNs listed under gy: (see
+gy-online-charging.txt). Existing gateway configurations send their usual
+single-URR rules. The PGW-C change has no state migration.

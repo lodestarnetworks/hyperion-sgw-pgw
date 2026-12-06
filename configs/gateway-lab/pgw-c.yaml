@@ -1,0 +1,19 @@
+# Isolated validation fixture. The salt is public test data.
+management_listen: 10.200.60.3:8180
+s5_listen: 10.200.20.2:2123
+s5_advertise: 10.200.20.2
+allowed_sgw: [10.200.20.1]
+pfcp_listen: 10.200.70.1:8805
+pfcp_advertise: 10.200.70.1
+pfcp_remote: 10.200.70.2:8805
+pgwu_user_ip: 10.200.50.2
+pgwu_qci1_user_ip: 10.200.50.3
+apn: lodestartest
+ue_pool_prefix: 10.90.0.0/24
+ue_gateway: 10.90.0.1
+dns_ipv4: [10.200.80.1, 10.200.80.2]
+ipv4_link_mtu: 1400
+apn_ambr_uplink_bps: 1000000000
+apn_ambr_downlink_bps: 2000000000
+subscriber_salt: this-is-a-test-salt
+state_file: /var/lib/sgw-next-lab/pgw-c.wal

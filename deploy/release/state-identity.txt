@@ -1,0 +1,81 @@
+Configuration identity of SGW-C and PGW-C state, and adding an MME
+
+What the identity is
+Each SGW-C and PGW-C journal header holds a digest of the settings its
+sessions depend on: the state identity. A gateway opens its state only with
+the same settings, so a journal is never replayed under another network
+identity. The sidecars (.peers, .prn, .g5, .g6, .usage, .s5-peers, .gx,
+.charging) derive their identities from it.
+  - SGW-C: s11_listen, s11_advertise, allowed_mme, s5_listen, s5_advertise,
+    pgw_control, pgw_routes, require_explicit_pgw_route, pfcp_listen,
+    pfcp_advertise, pfcp_remote, sgwu_access_ip, sgwu_core_ip and
+    subscriber_salt.
+  - PGW-C: s5_listen, s5_advertise, allowed_sgw, pfcp_listen,
+    pfcp_advertise, pfcp_remote, pfcp_enterprise_id, pgwu_user_ip,
+    pgwu_qci1_user_ip, pgwu_workers, subscriber_salt, the gx peer apart from
+    its feature switches, and each APN's pools, gateway, DNS, P-CSCF, IPv4
+    link MTU and APN-AMBR.
+Other settings, such as timers and feature switches, can change across a
+normal restart.
+
+What changed in this release
+  - A gateway started after a change to one of these settings used to stop
+    with "control-state journal is corrupt: header, component, or
+    configuration identity mismatch", although the journal was intact. It
+    now stops with "control-state journal was written under a different
+    configuration identity: <journal>", lists the settings above and says
+    what to do. A damaged journal, or another component's, still reports
+    "corrupt".
+  - New: sgw-c -config <file> -check-state, and the same for pgw-c. Each
+    compares a configuration with the existing state and prints one of:
+      "... journal header at <journal> matches this configuration" (exit 0);
+      "... has no state at <journal> yet; it starts fresh with this
+      configuration" (exit 0);
+      the mismatch explanation (exit 1).
+    Full journal replay verifies individual records. Sidecars have their own
+    checks at startup. This preflight reads the primary journal header only.
+    It takes no lock and writes nothing, so
+    run it beside the running gateway, as the service user, before every
+    restart with a changed configuration. -check-config still checks the
+    file alone and does not look at the state.
+No journal, WAL or other file format changes. A predecessor has no
+-check-state; nothing else differs on rollback.
+
+Adding an MME to an SGW-C with no PDNs
+  1. Make sure the SGW-C has no PDNs and no unfinished procedures: every UE
+     it serves has detached. The export in step 4 refuses otherwise.
+     Before scheduling a stop, inventory the files beside state_file. The
+     SGW-C exporter knows the main journal, .recovery, .peers, .g5, .g6,
+     .prn, .usage and their lock files. It refuses an unrecognised sidecar,
+     including .cdr (charging records), .identities (the encrypted vault)
+     and .usage.<SGW-U name> (additional user planes). Draining all PDNs
+     does not migrate these files. If any is present, retain the original
+     directory and configuration until a supported migration is available.
+  2. Write the candidate configuration: the current one with the MME added
+     to allowed_mme, and state_file in a new directory that does not exist
+     yet, under a parent owned by the service user and not writable by
+     group or others.
+  3. Stop the SGW-C.
+  4. As the service user, with <new directory> the directory of the
+     candidate's state_file:
+       sgw-c -config <current> -ipv4-control-config <candidate> \
+         -export-ipv4-control-state <new directory>
+     The flag names come from the IPv4 control rollback the export was
+     built for and move a drained SGW-C's
+     state to another configuration's identity. The candidate's control
+     addresses must be IPv4, and the two configurations may differ only in
+     control addresses and allowed peers, PGW route addresses, the state
+     path and some runtime switches. It keeps the advertised restart counter
+     and every IPv4 peer's restart counter, so no MME or PGW sees a restart
+     (TS 23.007 clause 18), and it leaves the current state directory
+     unchanged.
+  5. sgw-c -config <candidate> -check-state must report that the state
+     matches.
+  6. Install the candidate configuration and start the SGW-C.
+To roll back, stop the SGW-C, reinstall the previous configuration, whose
+state directory is untouched, and start it.
+
+Not covered yet
+  - Adding an MME while PDNs exist.
+  - PGW-C changes to what UEs are told still need a fresh PGW-C start with
+    no PDNs. Preserve the stopped configuration and state for rollback.

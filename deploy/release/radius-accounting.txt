@@ -1,0 +1,173 @@
+PGW-C RADIUS accounting on SGi
+==============================
+
+What it is
+- The PGW-C sends RADIUS accounting (RFC 2866) for each PDN connection, as
+  TS 29.061 clause 16.3 describes for the PGW on SGi: Accounting-Request
+  Start when the PDN is created, Interim-Update at a configured interval,
+  and Stop when it ends, with the uplink and downlink octets, gigawords and
+  packets the PGW-U reported over PFCP.
+- Off unless radius_accounting: is configured.
+- The earlier Start/Stop-only collector configuration is still supported.
+
+Configuration (PGW-C YAML). Two forms; setting both collector and servers
+is refused. The servers form needs state_file; the collector form, like
+the client it comes from, also runs without it, keeping its records in
+memory only.
+
+Collector form (the form of the earlier Start/Stop-only client; it keeps
+its meaning): Start and Stop for every PDN to one collector, with four
+attributes only (see Records).
+
+    radius_accounting:
+      collector: "127.0.0.1:1813"               # IPv4 or [IPv6] address and UDP port
+      nas_identifier: "lab-pgw-a"               # required, 1-253 visible ASCII characters
+      secret_file: "/run/credentials/pgw-c/radius-accounting-secret"
+      timeout: 1s                               # optional, per attempt (default 1s)
+      attempts: 3                               # optional (default 3)
+
+Servers form: one to four servers with failover, the TS 29.061 attribute
+set, Interim-Updates and the privacy switches.
+
+    radius_accounting:
+      servers:                                  # tried in order, failover per RFC 2866
+        - {address: 10.0.0.30:1813, secret_file: /etc/hyperion/radius-1.secret}
+        - {address: 10.0.0.31:1813, secret_file: /etc/hyperion/radius-2.secret}
+      bind_ip: 10.0.0.5                         # optional source address
+      nas_ip_address: 10.0.0.5                  # NAS-IP-Address
+      nas_identifier: pgw-c-internet            # optional
+      interim_interval: 15m                     # optional, 1m to 24h
+      apns: [internet]                          # optional; default every APN
+      timeout: 3s                               # optional, per attempt
+      attempts: 3                               # optional, per server
+      user_name: subscriber_key                 # subscriber_key | imsi | msisdn | apn
+      send_ue_address: false                    # needs the privacy sign-off, see below
+
+- Each PGW-C needs its own stable nas_identifier. Configure the collector
+  or servers for the PGW-C's egress address (or bind_ip) and the same
+  shared secret.
+- Each secret file holds one shared secret of 16 to 4096 octets; one
+  trailing newline or CRLF is dropped. It must be a regular file of the
+  service user or root, not writable by its group and closed to others
+  (systemd credentials under /run/credentials qualify). pgw-c
+  -check-config reads every secret, so a missing or open file fails the
+  check, and the PGW-C refuses to start.
+- The PGW-C journals every record (STATE_FILE.acct, mode 0600) before
+  sending it and retries until a server acknowledges it, with growing
+  back-off up to five minutes: records survive server outages and PGW-C
+  restarts. Delivery is at least once; servers match records on
+  Acct-Session-Id and should drop duplicates. Only an authenticated answer
+  from the server the request went to acknowledges it. Without state_file
+  (collector form only) records are kept in memory and a restart loses the
+  unacknowledged ones.
+- Start follows the committed PDN creation, once its GTP success response
+  is built; Stop follows the committed PDN withdrawal: normal release,
+  replacement, policy removal or peer-recovery clean-up. Handover and
+  dedicated-bearer changes keep the PDN open. PDN admission and release
+  never wait for a server.
+- Only PDNs created while accounting is on are accounted: a PDN that
+  existed before it was enabled gets neither Start nor Stop.
+
+Records in the collector form (RFC 2866 sections 4 and 5, RFC 2869 section
+5.3)
+- Acct-Status-Type (Start, Stop), Acct-Session-Id, NAS-Identifier and
+  Event-Timestamp, nothing else: no identity, UE address or volume. They
+  count PGW-C session lifetimes; handset activity and traffic volume need
+  the servers form. A RADIUS/UDP receiver, and anyone on the path, can read
+  the NAS identifier, event time, status and pseudonymous session ID: put
+  the collector on a protected path.
+  Retransmissions repeat the same datagram and Identifier.
+- Acct-Session-Id is an HMAC (keyed by the subscriber salt) over the NAS
+  identifier, the PDN's local number and its creation time, as the earlier
+  client derived it: keep nas_identifier and subscriber_salt stable while
+  PDNs are open.
+
+Records in the servers form (TS 29.061 table 16.4.7.1-1 and 16.4.7.2-1)
+- Always: Acct-Status-Type, Acct-Session-Id (unique per PDN), User-Name,
+  NAS-IP-Address, NAS-Identifier, Service-Type Framed, Framed-Protocol
+  GPRS-PDP-Context, Acct-Authentic Local, NAS-Port-Type Virtual,
+  Called-Station-Id (APN), Event-Timestamp, Acct-Delay-Time,
+  3GPP-Charging-ID, 3GPP-PDP-Type,
+  3GPP-SGSN-Address (the SGW), 3GPP-GGSN-Address (this PGW),
+  3GPP-SGSN-MCC-MNC, 3GPP-RAT-Type, 3GPP-MS-TimeZone.
+- Interim-Update and Stop add Acct-Input-/Output-Octets and -Gigawords
+  (input is from the UE), -Packets and Acct-Session-Time; Stop adds
+  Acct-Terminate-Cause (User Request; Lost Service when the PDN ended while
+  the PGW-C was down).
+- Before each Interim-Update the PGW-C asks the PGW-U for the current usage
+  (PFCP Query URR), so the volumes are up to date. Online-charging URRs are
+  not added: they count the same packets as the bearers' usage rules.
+
+Optional subscriber identity fields
+- By default User-Name is the salted SubscriberKey, and no UE address,
+  IMSI, MSISDN, IMEISV or user location is sent.
+- send_ue_address (Framed-IP-Address, Framed-IPv6-Prefix), send_imsi
+  (3GPP-IMSI), send_msisdn (Calling-Station-Id), send_imeisv
+  (3GPP-IMEISV), user_name imsi or msisdn: these need
+  charging_identity_key_file at the top level of the PGW-C configuration.
+  The UE address and identities are then sealed (AES-256-GCM) in
+  STATE_FILE.identities, separate from the session WAL, and removed after
+  the Stop is acknowledged. The key file must hold 32 random bytes or 64
+  hex digits, mode 0600, owned by the service user; back it up with the
+  state.
+- Without send_ue_address the records lack Framed-IP-Address and
+  Framed-IPv6-Prefix, part of TS 29.061's attribute set (table
+  16.4.7.1-1). Some accounting servers expect them, for example to map a
+  UE address to its session; check the server before relying on records
+  without them.
+- send_user_location (3GPP-User-Location-Info) is held in memory only and
+  is not repeated after a PGW-C restart.
+- The UE address and identities never reach logs, metrics, events or the
+  accounting journal.
+
+Changes for the collector form, compared with the earlier client
+- With state_file, records are journaled and survive restarts and outages
+  instead of living in a 1,024-event memory queue.
+- A Start the collector never acknowledged is sent again after a
+  restart, and a PDN that ended while the PGW-C was down gets a Stop
+  (Lost Service is not sent in this form; the Stop has the four
+  attributes).
+- An event the collector does not answer after the attempts is no longer
+  given up: unconfirmed_total counts the round and the record is sent
+  again with growing back-off.
+- A PDN created before accounting was enabled no longer produces a Stop
+  without a Start.
+- Secret files must not be readable by others (group-readable root files,
+  such as systemd credentials, are fine).
+
+Deployment check
+- Run pgw-c -config <candidate> -check-config: it validates
+  radius_accounting and reads every secret. Then, in isolation, create and
+  release one PDN, see Start and then Stop with the same Acct-Session-Id on
+  the server, and check pgwc.radiusAccounting on the dashboard.
+
+Metrics and alerts
+- lodestar_pgw_radius_accounting_acknowledged_total (records a server
+  confirmed), _unconfirmed_total (delivery rounds with no authenticated
+  answer after the bounded attempts; the record is kept and sent again)
+  and _queue_drops_total (records the journal could not take) keep the
+  names and meaning of the earlier Start/Stop-only client.
+- lodestar_pgw_radius_accounting_servers_up, _sessions, _pending_records,
+  _records_total{status}, _requests_total{result}, _failures_total,
+  _identity_missing_total, _usage_queries_total; NOC model
+  pgwc.radiusAccounting.
+- Alerts: LodestarPGWRadiusAccountingUnavailable (no server for 5 minutes),
+  LodestarPGWRadiusAccountingBacklog (records unacknowledged for 15
+  minutes).
+
+Rollback
+- Remove radius_accounting: (and charging_identity_key_file) for an older
+  strict configuration reader, then use the normal PGW-C stop/start
+  procedure. Accounting adds nothing to the session WAL and does not change
+  its configuration identity. STATE_FILE.acct and STATE_FILE.identities can
+  stay; older releases ignore them. Open accounting sessions then never get
+  a Stop; close them on the server side.
+- A release with the earlier Start/Stop-only client reads the collector
+  form with its own meaning, so that form may stay during a rollback to it
+  if it sets only collector, nas_identifier and secret_file.
+
+Not covered
+- Accounting-On/Off (the PGW-C keeps its sessions across restarts, so it
+  must not tell servers that all sessions ended), interim updates on QoS,
+  RAT or location changes, per-bearer accounting, RADIUS over TLS, and
+  interoperability with the receiving accounting servers.

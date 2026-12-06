@@ -1,0 +1,311 @@
+groups:
+  - name: lodestar-cups-availability
+    interval: 15s
+    rules:
+      - alert: LodestarCUPSComponentMissing
+        expr: up{job=~"lodestar-(sgw|pgw)-(c|u)"} == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.job }} is unavailable"
+          description: "The LTE CUPS component has been unreachable for more than 30 seconds."
+      - alert: LodestarPGWGxPeerUnavailable
+        expr: lodestar_pgw_gx_peer_ready{node="pgw-c"} == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "PGW-C cannot reach its PCRF for {{ $labels.apn }}"
+          description: "The configured Gx association has been unavailable for five minutes. New PDNs that need policy authorization can fail with ready PFCP workers."
+      - alert: LodestarPCRFLostGxSessions
+        expr: lodestar_pgw_gx_lost_sessions{node="pgw-c"} > 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "The PCRF lost Gx sessions still open on the PGW-C for {{ $labels.apn }}"
+          description: "The PCRF restarted and no longer holds these sessions. Their policy cannot change (for example VoLTE dedicated bearers) until the UEs reconnect. With gx.pcrf_restart: release the PGW-C releases them; with keep, plan their release or wait for them to end."
+      - alert: LodestarPCRFRestartReleaseFailures
+        expr: increase(lodestar_pgw_gx_restart_release_failures_total{node="pgw-c"}[15m]) > 0
+        for: 0s
+        labels: {severity: warning}
+        annotations:
+          summary: "PDN connections of lost Gx sessions could not be released for {{ $labels.apn }}"
+          description: "The SGW did not confirm Delete Bearer (Reactivation requested) after repeated attempts. Those PDN connections stay up without PCRF policy. Check S5 paths and the SGW-C."
+      - alert: LodestarPFCPAssociationUnavailable
+        expr: pfcp_association_state{job=~"lodestar-(sgw|pgw)-u",state="associated"} != 1 or pfcp_association_state{job="lodestar-sgw-c",node="sgw-u",state="associated"} != 1 or pfcp_association_state{job="lodestar-pgw-c",node="pgw-c"} != 1
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "PFCP association is unavailable"
+          description: "The control and user planes have not been associated for 30 seconds. New sessions may be blocked."
+      - alert: LodestarSGWUserPlaneUnavailable
+        expr: sgw_next_sgwc_user_plane_associated{job="lodestar-sgw-c"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "SGW-C has no PFCP association with SGW-U {{ $labels.user_plane }}"
+          description: "New PDN connections go to the other SGW-Us. PDN connections already on this SGW-U wait for it unless user_plane_failover releases them. Check the SGW-U process, its PFCP address and the Sxa path."
+      - alert: LodestarSGWUserPlaneFailover
+        expr: increase(sgw_next_sgwc_user_plane_failover_releases_total{job="lodestar-sgw-c"}[10m]) > 0
+        for: 0s
+        labels: {severity: warning}
+        annotations:
+          summary: "PDN connections were released because SGW-U {{ $labels.user_plane }} was lost"
+          description: "The SGW-C asked the MME to have those UEs reconnect through another SGW-U. Find why the SGW-U was lost before it takes PDN connections again."
+      - alert: LodestarPFCPGraceExpiring
+        expr: pfcp_grace_seconds_remaining{job=~"lodestar-(sgw-c|sgw-u|pgw-u)"} > 0 and pfcp_grace_seconds_remaining{job=~"lodestar-(sgw-c|sgw-u|pgw-u)"} < 30
+        for: 5s
+        labels: {severity: warning}
+        annotations:
+          summary: "PFCP recovery grace has less than 30 seconds remaining"
+          description: "Restore the control-plane association before preserved user-plane sessions expire."
+
+  - name: lodestar-cups-integrity
+    interval: 15s
+    rules:
+      - alert: LodestarPFCPUsageSequenceIntegrityFailure
+        expr: increase(sgw_next_sgwc_pfcp_usage_sequence_gaps_total{job="lodestar-sgw-c"}[5m]) > 0 or increase(sgw_next_sgwc_pfcp_usage_sequence_conflicts_total{job="lodestar-sgw-c"}[5m]) > 0 or increase(lodestar_pgw_pfcp_usage_reports_total{job="lodestar-pgw-c",result=~"sequence_gap|sequence_conflict"}[5m]) > 0
+        for: 0s
+        labels: {severity: critical}
+        annotations:
+          summary: "PFCP usage-report sequence integrity failed"
+          description: "A missing or altered duplicate report was rejected. Traffic remains ungated, but telemetry reconciliation is not trustworthy."
+      - alert: LodestarPFCPUsageReportsBacklogged
+        expr: sgw_next_sgwu_pfcp_usage_reports_pending{job="lodestar-sgw-u"} > 0 or lodestar_pgwu_pfcp_usage_reports_pending{job="lodestar-pgw-u"} > 0
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "PFCP usage reports have remained pending for 2 minutes"
+          description: "Check Sxa/Sxb latency, packet loss, and control-plane journal health."
+      - alert: LodestarDurableStateDisabled
+        expr: sgw_next_sgwc_control_state_durable{job="lodestar-sgw-c"} != 1 or lodestar_pgw_control_state_durable{job="lodestar-pgw-c"} != 1 or lodestar_pgw_pfcp_usage_ledger_durable{job="lodestar-pgw-c"} != 1
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "A production control plane is running without durable authority"
+          description: "Session or usage reconciliation may not survive a process restart."
+      - alert: LodestarStateTailRecovered
+        expr: sgw_next_sgwc_control_state_tail_recovered{job="lodestar-sgw-c"} == 1 or sgw_next_sgwc_pfcp_usage_ledger_tail_recovered{job="lodestar-sgw-c"} == 1 or lodestar_pgw_control_state_tail_recovered{job="lodestar-pgw-c"} == 1 or lodestar_pgw_pfcp_usage_ledger_tail_recovered{job="lodestar-pgw-c"} == 1
+        for: 0s
+        labels: {severity: warning}
+        annotations:
+          summary: "A crash-tail record was recovered"
+          description: "The journal recovered safely, but investigate the prior unclean stop and storage health."
+      - alert: LodestarGTPPeerRestartPurgeFailure
+        expr: increase(sgw_next_sgwc_peer_restart_purge_failures_total{job="lodestar-sgw-c"}[5m]) > 0
+        for: 0s
+        labels: {severity: critical}
+        annotations:
+          summary: "A restarted GTPv2-C peer left stale session state"
+          description: "SGW-C withheld the triggering request and will retry cleanup; inspect S11/S5, PFCP, and durable-state errors before admitting more sessions."
+      - alert: LodestarPGWS6bPeerUnavailable
+        expr: lodestar_pgw_s6b_peer_ready{job="lodestar-pgw-c"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "PGW-C has no usable S6b association to the 3GPP AAA server"
+          description: "New Wi-Fi (S2a/S2b) PDN connections are refused and S6b terminations wait. Check the AAA server, its Diameter association and the PGW-C's private S6b state."
+      - alert: LodestarPGWHandoverFailures
+        expr: increase(lodestar_pgw_handover_failures_total{job="lodestar-pgw-c"}[15m]) > 0
+        for: 0s
+        labels: {severity: warning}
+        annotations:
+          summary: "Handovers between LTE and Wi-Fi failed"
+          description: "PGW-C refused handovers after finding the PDN connection (PGW-U, S6b or state commit). The UE stays on its old access or reconnects with a new address. Check the PGW-C events and the PGW-U."
+      - alert: LodestarPGWAccessLegReleaseFailures
+        expr: increase(lodestar_pgw_access_leg_release_failures_total{job="lodestar-pgw-c"}[15m]) > 0
+        for: 0s
+        labels: {severity: warning}
+        annotations:
+          summary: "An access leg left by a handover was not confirmed released"
+          description: "After a handover between LTE and Wi-Fi the old SGW, ePDG or TWAN did not confirm the release. The UE keeps its address on the new access; the old peer may hold a stale context until it releases it itself."
+      - alert: LodestarControlRequestDrops
+        expr: increase(sgw_next_sgwc_control_request_drops_total{job="lodestar-sgw-c"}[5m]) > 0 or increase(lodestar_pgw_control_request_drops_total{job="lodestar-pgw-c"}[5m]) > 0
+        for: 0s
+        labels: {severity: warning}
+        annotations:
+          summary: "GTPv2-C requests were dropped unanswered under load"
+          description: "Every worker was busy and the waiting room full, or requests waited longer than their peers retry. Peers retransmit, and procedures can fail. Check the control-plane CPU, durable-state latency and slow peers."
+
+  - name: lodestar-cups-dataplane
+    interval: 15s
+    rules:
+      - alert: LodestarUserPlaneSocketDrops
+        expr: increase(sgw_next_sgwu_access_socket_drops_total{job="lodestar-sgw-u"}[1m]) > 0 or increase(sgw_next_sgwu_core_socket_drops_total{job="lodestar-sgw-u"}[1m]) > 0 or increase(lodestar_pgwu_pfcp_socket_drops_total{job="lodestar-pgw-u"}[1m]) > 0 or increase(lodestar_pgwu_s5_socket_drops_total{job="lodestar-pgw-u"}[1m]) > 0 or increase(sgw_next_sgwu_pfcp_socket_drops_total{job="lodestar-sgw-u"}[1m]) > 0
+        for: 0s
+        labels: {severity: critical}
+        annotations:
+          summary: "Kernel socket drops detected"
+          description: "Packets are being lost before application processing. Check RSS, CPU saturation, and receive-buffer sizing."
+      - alert: LodestarPGWUTUNDrops
+        expr: increase(lodestar_pgwu_tun_dropped_packets_total{job="lodestar-pgw-u"}[1m]) > 0
+        for: 0s
+        labels: {severity: critical}
+        annotations:
+          summary: "Portable PGW-U SGi TUN {{ $labels.direction }} drops"
+          description: "The Linux SGi TUN dropped packets. TX is downlink queueing towards the PGW-U reader. RX is uplink injection into Linux. Check this worker's queue, reader CPU and interface counters."
+      - alert: LodestarPGWUTUNStatsUnavailable
+        expr: lodestar_pgwu_tun_stats_read_success{job="lodestar-pgw-u"} == 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Portable PGW-U cannot read SGi TUN counters"
+          description: "The exporter has been unable to read both link counters from its attached TUN for a minute. Check its network namespace, link and CAP_NET_ADMIN."
+      - alert: LodestarUserPlaneQueueDrops
+        expr: increase(sgw_next_sgwu_drop_queue_full_total{job="lodestar-sgw-u"}[1m]) > 0 or increase(lodestar_pgwu_drop_queue_full_total{job="lodestar-pgw-u"}[1m]) > 0
+        for: 0s
+        labels: {severity: critical}
+        annotations:
+          summary: "Bounded user-plane queues are dropping packets"
+          description: "The packet path is saturated or an egress writer is stalled."
+      - alert: LodestarUserPlaneLatencyHigh
+        expr: sgw_next_sgwu_processing_latency_seconds_p99{job="lodestar-sgw-u"} > 0.001 or lodestar_pgwu_processing_latency_quantile_seconds{job="lodestar-pgw-u",quantile="0.99"} > 0.001
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Internal user-plane p99 latency exceeds 1 ms"
+          description: "Sustained processing latency is above the 1 ms software-path warning threshold."
+      - alert: LodestarPGWUTrackingDrift
+        expr: lodestar_pgwu_apn_session_tracking_drift{job="lodestar-pgw-u"} != 0 or lodestar_pgwu_qci1_tft_context_drift{job="lodestar-pgw-u"} != 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "PGW-U control and kernel policy state disagree"
+          description: "Stop new policy operations and reconcile the PGW-U before expanding traffic."
+
+  - name: lodestar-cups-policy
+    interval: 15s
+    rules:
+      - alert: LodestarPolicyAuthenticationFailures
+        expr: increase(lodestar_pgw_policy_api_auth_failures_total{job="lodestar-pgw-c"}[5m]) > 5
+        for: 0s
+        labels: {severity: warning}
+        annotations:
+          summary: "Repeated PGW-C policy authentication failures"
+          description: "Check policy-controller credentials and investigate unauthorized access attempts."
+      - alert: LodestarPolicyProcedureFailures
+        expr: increase(lodestar_pgw_policy_api_operations_total{job="lodestar-pgw-c",result="failed"}[5m]) > 2
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Dedicated-bearer policy procedures are failing"
+          description: "Inspect PGW-C, SGW-C, MME, PFCP, and policy audit events for the rejected operation."
+      - alert: LodestarPGWSubscribedRateStalled
+        expr: (time() - lodestar_pgw_subscribed_rate_oldest_pending_timestamp_seconds{node="pgw-c"} > 300) and (lodestar_pgw_subscribed_rate_oldest_pending_timestamp_seconds{node="pgw-c"} > 0)
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: "Subscribed APN rate change stalled on {{ $labels.apn }}"
+          description: "A PGW rate change has been outstanding for more than five minutes. Check the owning SGW, worker and PCRF. The withdrawn-PDN gauge identifies outstanding Gx failure reports."
+      - alert: LodestarPolicyAPISaturated
+        expr: increase(lodestar_pgw_policy_api_saturated_total{job="lodestar-pgw-c"}[5m]) > 0
+        for: 0s
+        labels: {severity: critical}
+        annotations:
+          summary: "PGW-C policy API reached its bounded concurrency limit"
+          description: "The authoritative policy source is submitting procedures faster than LTE peers can complete them."
+
+  - name: lodestar-cups-charging
+    interval: 15s
+    rules:
+      - alert: LodestarPGWGyPeerUnavailable
+        expr: lodestar_pgw_gy_peers_ready{node="pgw-c"} == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "PGW-C has no OCS association for {{ $labels.apn }}"
+          description: "No configured OCS has answered Gy for five minutes. New online-charged PDNs fail with failure handling terminate, or run without credit control with continue; quota renewals of live PDNs fail the same way."
+      - alert: LodestarPGWGyUncontrolledSessions
+        expr: increase(lodestar_pgw_gy_events_total{node="pgw-c",event="continue_uncontrolled"}[10m]) > 0
+        for: 0s
+        labels: {severity: critical}
+        annotations:
+          summary: "Online-charged PDNs are running without credit control"
+          description: "The OCS did not answer within Tx and failure handling CONTINUE let PDNs on without quotas. Their usage is not reserved; restore the OCS and reconcile with the PGW usage ledger and CDRs."
+      - alert: LodestarPGWGyFinalUsageLost
+        expr: increase(lodestar_pgw_gy_terminations_dropped_total{node="pgw-c"}[1h]) > 0
+        for: 0s
+        labels: {severity: warning}
+        annotations:
+          summary: "The OCS never received some final Gy usage"
+          description: "CCR-Ts were given up after every retry. Reconcile those sessions' usage with the OCS from CDRs or the usage ledger."
+      - alert: LodestarPGWGyControlFailures
+        expr: increase(lodestar_pgw_gy_control_failures_total{node="pgw-c"}[10m]) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Gy grants or releases are not reaching the user plane"
+          description: "The PGW-C could not apply new quotas, query usage or release PDNs for online charging. Affected subscribers may be held without traffic or not stopped; check Sxb and the PGW-U workers."
+      - alert: LodestarPGWRadiusAccountingUnavailable
+        expr: lodestar_pgw_radius_accounting_servers_up{node="pgw-c"} == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "No RADIUS accounting server answers the PGW-C for {{ $labels.apn }}"
+          description: "Every configured accounting server failed every retransmission for five minutes. Records are journaled and retried, so nothing is lost while the PGW-C keeps running, but systems that map UE addresses from accounting see no new sessions."
+      - alert: LodestarPGWRadiusAccountingBacklog
+        expr: lodestar_pgw_radius_accounting_pending_records{node="pgw-c"} > 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "RADIUS accounting records have waited 15 minutes"
+          description: "Accounting-Requests stay journaled without an acknowledgement. Check the accounting servers, their shared secrets and the path from the PGW-C."
+      - alert: LodestarCDRWriteFailures
+        expr: increase(lodestar_pgw_cdr_write_failures_total{node="pgw-c"}[10m]) > 0 or increase(sgw_next_sgwc_cdr_write_failures_total{job="lodestar-sgw-c"}[10m]) > 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Charging records are not being written"
+          description: "CDR encodings, journal writes or file writes keep failing (full or read-only disk, directory permissions). Records stay journaled and are retried; fix the CDR directory before the journal fills."
+      - alert: LodestarPGWUChargingUsageUnavailable
+        expr: increase(lodestar_pgwu_pfcp_usage_immediate_failures_total[10m]) > 0
+        for: 0s
+        labels: {severity: warning}
+        annotations:
+          summary: "PGW-U could not report usage at a query or deletion"
+          description: "Usage that should have reached charging (Gy, RADIUS accounting, CDRs) at a Query URR or session deletion is missing. Check the PGW-U worker and reconcile with its usage counters."
+      - alert: LodestarSGWChargingUsageUnavailable
+        expr: increase(sgw_next_sgwu_pfcp_usage_immediate_failures_total{job="lodestar-sgw-u"}[10m]) > 0 or increase(sgw_next_sgwc_pfcp_usage_immediate_failures_total{job="lodestar-sgw-c"}[10m]) > 0
+        for: 0s
+        labels: {severity: warning}
+        annotations:
+          summary: "SGW usage at a query or deletion did not reach the SGW-CDRs"
+          description: "The SGW-U could not measure, or the SGW-C could not record, the usage of a Query URR or session deletion; that traffic is missing from SGW-CDRs. Check the SGW-U and SGW-C logs and reconcile with the SGW-U usage counters."
+
+  - name: lodestar-cups-restoration
+    interval: 15s
+    rules:
+      - alert: LodestarGTPCPathDown
+        expr: sgw_next_sgwc_gtpc_path_up{job="lodestar-sgw-c"} == 0 or lodestar_pgw_gtpc_path_up{job="lodestar-pgw-c"} == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "A GTP-C peer has stopped answering Echo"
+          description: "Peer {{ $labels.peer }} on {{ $labels.interface }} has been down for five minutes following exhausted Echo retransmissions (TS 23.007)."
+      - alert: LodestarGTPCPeerRestarted
+        expr: increase(sgw_next_sgwc_peer_restarts_total{job="lodestar-sgw-c"}[5m]) > 0 or increase(lodestar_pgw_peer_restarts_total{job="lodestar-pgw-c"}[5m]) > 0
+        for: 0s
+        labels: {severity: warning}
+        annotations:
+          summary: "A GTP-C peer advertised a changed recovery counter"
+          description: "A peer's Recovery counter changed. Check that UEs re-attached and that restart notifications were accepted."
+      - alert: LodestarRestartNotificationFailures
+        expr: increase(sgw_next_sgwc_restart_notify_failures_total{job="lodestar-sgw-c"}[10m]) > 0
+        for: 0s
+        labels: {severity: warning}
+        annotations:
+          summary: "A surviving peer was not told about PDNs lost in a restart"
+          description: "The PGW may still hold UE addresses and Gx sessions, or the MME may keep PDNs that carry no traffic. Reconcile manually."
+      - alert: LodestarPGWRestartBlocksAdmission
+        expr: sgw_next_sgwc_pending_pgw_restarts > 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "SGW-C is holding new PDNs after a PGW restart"
+          description: "Check the affected PGW route, S11 acknowledgement and durable restart checkpoint before reopening admissions."
+      - alert: LodestarPCOIgnored
+        expr: rate(lodestar_pgw_pco_ignored_total{job="lodestar-pgw-c"}[5m]) > rate(lodestar_pgw_pco_ignored_total{job="lodestar-pgw-c"}[1h] offset 5m)
+        for: 0s
+        labels: {severity: warning}
+        annotations:
+          summary: "UEs are sending PCO the PGW cannot parse"
+          description: "The five-minute rate of ignored PCO exceeds the preceding hour’s rate on this PGW-C. Check whether affected devices receive their requested DNS and P-CSCF information."

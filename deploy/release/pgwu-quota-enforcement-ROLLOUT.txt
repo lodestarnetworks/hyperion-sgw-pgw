@@ -1,0 +1,36 @@
+Portable PGW-U online charging rules
+
+Sxb sessions can supply a second usage reporting rule per bearer. Bearers
+assigned the same charging URR share its grant. The PGW-U counts inner IP
+payload in both directions, checks the available volume before sending and
+returns unused reservations on a failed write. Time metering begins with
+the first packet. Exhaustion holds the associated bearers until Update URR
+installs a new grant. Reports identify the threshold or exhaustion event
+and continue the URR sequence across renewals.
+
+Each charging URR must be bound to a bearer at establishment. Removing
+its last dedicated bearer keeps the session-scoped URR available for
+query and final reporting. Its volume balance and duration pause until
+another bound bearer carries traffic. Rebinding uses the remaining grant.
+Updates can renew an existing URR while it has no bearers. Such a renewal
+starts no timer. Duration Measurement reports eligible whole seconds and
+carries fractional seconds into the next interval.
+
+Use the portable PGW-U for charged sessions. These sessions bypass TCX.
+Kernel-GTP rejects their installation and restore. Other sessions retain
+their normal backend choice. The quota_unavailable drop reason is exposed
+by the worker metrics and quotaDrops in its NOC model.
+
+WAL v9 stores charging rules and grant generation. A worker restart loses
+volatile spend and usage-report sequence. Recovered charged bearers stay
+closed, including after control-plane replay. Delete the held session and
+reconcile the missing usage with the charging system before admitting a
+fresh PDN and credit session. Its pre-crash unreported usage is unknown.
+The worker counts unavailable final reports in its immediate-usage failure
+counter. To downgrade, drain all charged sessions and use the stopped
+worker's pgwu-wal-rollback converter to create a new journal.
+
+The PGW-C wiring is described in gy-online-charging.txt; full-stack
+charging qualification against the operator's OCS is still open. The time
+gate enforces a grant on the worker. Charging an OCS for elapsed time also needs independent validation
+of Duration Measurement across idle, exhausted and renewed grants.

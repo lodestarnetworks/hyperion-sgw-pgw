@@ -1,0 +1,36 @@
+SGW outer GTP-U transport marking
+
+With no qci_dscp map, SGW-C emits the previous Sxa profile. With a nonempty
+map, SGW-C sends standard PFCP Transport Level Marking IE 30 in each bearer's
+forwarding parameters. The optional enterprise bearer-QoS IE can coexist.
+TS 29.244 sections 5.4.13 and 8.2.12 define the mapping and DS field mask.
+
+The following YAML is an example for an isolated trial. Select codepoints
+agreed with the operator of the actual transport network before deployment.
+
+qci_dscp:
+  1: 46
+  5: 24
+
+The values are six-bit DSCP codepoints. A nonempty table assigns CS0 (0) to
+every unlisted QCI. SGW-U preserves the two outer ECN bits and the entire
+inner packet for the marked bearers. It marks both outer IPv4 GTP-U legs,
+including buffered downlink released on resume. The Linux UDP forwarding
+path, its class scheduler and the SGW TCX fast path consume the same FAR.
+Existing GTP-C, PFCP signalling and GTP-U path-management policies continue
+to apply independently. Transport queuing depends on the network handling
+the selected codepoints.
+
+In a maintenance window, upgrade the SGW-U receiver before enabling a map
+on SGW-C. Older receivers can accept and ignore this optional field. Drain
+existing PDNs before changing or disabling the policy, then recreate them.
+The reconciliation probe can retain existing FARs across a control restart.
+Toggling an empty map on the control process alone cannot clear a stored FAR
+mark. For rollback, drain, restore the original config and binaries, recreate
+PDNs and verify the previous outer headers on both data legs. Use the PGW
+release instructions separately on Sxb when marking is also enabled there.
+
+For a staging acceptance check, generate regular and dedicated bearer traffic
+with distinct inner DS fields, test more than one outer ECN code and inspect
+outgoing S1-U and S5-U packets. Compare the outer DSCP/ECN and the original
+inner bytes in each direction, then repeat after idle/resume and a QCI change.

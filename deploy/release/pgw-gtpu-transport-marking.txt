@@ -1,0 +1,39 @@
+Per-bearer marking on S5-U downlink
+
+Set qci_dscp in the PGW-C configuration to an operator-approved mapping of QCI to DSCP. Single-worker and multiworker control planes use this setting. An empty table preserves default socket behavior. An enabled table assigns CS0 to unlisted QCIs. Add the matching SGW-C policy for marking on the SGW's tunnel legs.
+
+The PGW-C sends Transport Level Marking on each GTP-U downlink FAR. A dedicated QoS change can update the marking together with its QER. A tunnel-only update retains the mark. The PGW-U portable backend applies the chosen codepoint to each locally generated outer IPv4 header and leaves the encapsulated UE packet intact. This includes IPv6 router advertisements. The Linux kernel-GTP worker can enforce a fixed DSCP on each of its two IPv4 S5-U sockets.
+
+Deploy the UP implementations before enabling the CP mapping. Keep the mapping empty throughout a mixed-version upgrade. Drain and recreate pre-existing PDNs when enabling, changing or disabling the mapping so old FARs acquire the intended policy. For reversal, first stop admitting marked sessions, drain them, stop the worker and convert a copy of its WAL using pgwu-wal-rollback. The converter refuses to downgrade an active marked PDN. Keep the original WAL, companion state and protected backups. A version 6 record occurs only when a FAR carries an explicit marking.
+
+Kernel-GTP profile
+  Configure kernel_default_dscp and kernel_qci1_dscp on the PGW-U with the
+  approved codepoints (0..63). Each field is optional. Explicit 0 selects CS0.
+  Omission keeps the kernel's inherited DS field for that socket. The QCI 1
+  field requires the existing dedicated kernel link, socket and ownership file.
+  PGW-C qci_dscp must produce the matching marking on every FAR directed to
+  that socket. For example, qci_dscp: {1: 46} gives every default QCI CS0 and
+  dedicated QCI 1 EF, with kernel_default_dscp: 0 and kernel_qci1_dscp: 46.
+  These values illustrate the syntax. Operators choose their own codepoints.
+
+  The worker checks the requested marking on creation, modification and replay.
+  A missing mark on a configured socket, a different value, or a mark on an
+  unconfigured socket fails admission. All admitted default bearers sharing a
+  socket must therefore use the same codepoint. The portable backend continues
+  to support an independent DSCP per FAR on a shared socket.
+
+  The worker installs the output rule in the GTP link's owned IPv4 nftables
+  table. It matches the local S5-U source, an allowed peer, UDP port 2152 in
+  both directions and a GTPv1 T-PDU. It changes the outer DSCP after GTP
+  encapsulation and before outer fragmentation, preserves ECN and the IPv4
+  header length, and updates the outer IPv4 checksum. Control messages and
+  inner packets retain their own DS fields. The backend capability
+  s5u_outer_dscp becomes true after an opted-in kernel link starts.
+
+  Drain the affected worker's PDNs and stop it cleanly before switching the CP
+  and UP mappings, changing a codepoint, disabling marking or downgrading.
+  A mismatched or retained FAR prevents replay. The prior binary recognizes its
+  original single-chain nftables tables. After an unclean stop, restart the new
+  binary with its prior settings to reclaim its own link and table, complete
+  the drain, then stop cleanly before restoring the old binary and compatible
+  WAL/config. The kernel profile here carries IPv4 UE traffic over IPv4 S5-U.

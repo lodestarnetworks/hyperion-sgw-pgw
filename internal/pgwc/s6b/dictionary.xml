@@ -1,0 +1,91 @@
+<diameter>
+  <application id="16777272" type="auth" name="3GPP S6b">
+    <vendor id="10415" name="3GPP"/>
+    <command code="265" name="AA" short="AA">
+      <request>
+        <rule avp="Session-Id" max="1"/>
+        <rule avp="Origin-Host" max="1"/>
+        <rule avp="Origin-Realm" max="1"/>
+        <rule avp="Auth-Application-Id" max="1"/>
+        <rule avp="Destination-Host" max="1"/>
+        <rule avp="Destination-Realm" max="1"/>
+        <rule avp="User-Name" max="1"/>
+        <rule avp="Auth-Request-Type" max="1"/>
+        <rule avp="MIP6-Agent-Info" max="1"/>
+        <rule avp="MIP6-Feature-Vector" max="1"/>
+        <rule avp="Service-Selection" max="1"/>
+      </request>
+      <answer>
+        <rule avp="Session-Id" max="1"/>
+        <rule avp="Origin-Host" max="1"/>
+        <rule avp="Origin-Realm" max="1"/>
+        <rule avp="Result-Code" max="1"/>
+        <rule avp="Experimental-Result" max="1"/>
+        <rule avp="Auth-Application-Id" max="1"/>
+        <rule avp="Auth-Request-Type" max="1"/>
+        <rule avp="MIP6-Feature-Vector" max="1"/>
+      </answer>
+    </command>
+    <command code="274" name="Abort-Session" short="AS">
+      <request>
+        <rule avp="Session-Id" max="1"/>
+        <rule avp="Origin-Host" max="1"/>
+        <rule avp="Origin-Realm" max="1"/>
+        <rule avp="Auth-Application-Id" max="1"/>
+        <rule avp="Destination-Host" max="1"/>
+        <rule avp="Destination-Realm" max="1"/>
+        <rule avp="User-Name" max="1"/>
+      </request>
+      <answer>
+        <rule avp="Session-Id" max="1"/>
+        <rule avp="Origin-Host" max="1"/>
+        <rule avp="Origin-Realm" max="1"/>
+        <rule avp="Result-Code" max="1"/>
+        <rule avp="Experimental-Result" max="1"/>
+      </answer>
+    </command>
+    <command code="275" name="Session-Termination" short="ST">
+      <request>
+        <rule avp="Session-Id" max="1"/>
+        <rule avp="Origin-Host" max="1"/>
+        <rule avp="Origin-Realm" max="1"/>
+        <rule avp="Auth-Application-Id" max="1"/>
+        <rule avp="Destination-Host" max="1"/>
+        <rule avp="Destination-Realm" max="1"/>
+        <rule avp="User-Name" max="1"/>
+        <rule avp="Termination-Cause" max="1"/>
+      </request>
+      <answer>
+        <rule avp="Session-Id" max="1"/>
+        <rule avp="Origin-Host" max="1"/>
+        <rule avp="Origin-Realm" max="1"/>
+        <rule avp="Result-Code" max="1"/>
+        <rule avp="Experimental-Result" max="1"/>
+      </answer>
+    </command>
+    <command code="258" name="Re-Auth" short="RA">
+      <request>
+        <rule avp="Session-Id" max="1"/>
+        <rule avp="Origin-Host" max="1"/>
+        <rule avp="Origin-Realm" max="1"/>
+        <rule avp="Auth-Application-Id" max="1"/>
+        <rule avp="Destination-Host" max="1"/>
+        <rule avp="Destination-Realm" max="1"/>
+        <rule avp="User-Name" max="1"/>
+        <rule avp="Re-Auth-Request-Type" max="1"/>
+      </request>
+      <answer>
+        <rule avp="Session-Id" max="1"/>
+        <rule avp="Origin-Host" max="1"/>
+        <rule avp="Origin-Realm" max="1"/>
+        <rule avp="Result-Code" max="1"/>
+        <rule avp="Experimental-Result" max="1"/>
+      </answer>
+    </command>
+    <avp code="124" name="MIP6-Feature-Vector"><data type="Unsigned64"/></avp>
+    <avp code="334" name="MIP-Home-Agent-Address"><data type="Address"/></avp>
+    <avp code="348" name="MIP-Home-Agent-Host"><data type="Grouped"/></avp>
+    <avp code="486" name="MIP6-Agent-Info"><data type="Grouped"/></avp>
+    <avp code="493" name="Service-Selection"><data type="UTF8String"/></avp>
+  </application>
+</diameter>

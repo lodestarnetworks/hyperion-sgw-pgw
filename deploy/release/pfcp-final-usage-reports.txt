@@ -1,0 +1,47 @@
+PGW-U final and queried usage reports (Sxb)
+===========================================
+
+What changes on the wire
+- A PGW-U Session Deletion Response now carries one Usage Report (IE 79)
+  per URR of the deleted session, with trigger TERMR: the usage since that
+  URR's last report (TS 29.244 clause 7.5.7.2). Before, the traffic after
+  the last 1 GiB threshold report of a PDN was never reported.
+- A PGW-U answers a Session Modification Request carrying Query URR (IE 77)
+  or the QAURR flag with Usage Reports (IE 78, trigger IMMER) in the
+  response (clause 7.5.4.10). Nothing in this release sends Query URR
+  unless online charging, RADIUS accounting or CDRs are configured.
+- The reports continue each URR's UR-SEQN sequence. A threshold report still
+  waiting for delivery is carried first; its later Session Report Request
+  is a duplicate. The PGW-C usage ledger now counts a report older than its
+  checkpoint as a duplicate instead of a sequence gap (clause 8.2.77).
+
+Compatibility
+- An older PGW-C ignores the extra IEs in a Session Deletion Response: it
+  checks only the cause and SEID. Upgrade order does not matter for
+  deletion. An older PGW-U refuses Query URR, so enable the charging
+  features (gy, radius_accounting, cdr) only after every PGW-U worker of
+  that PGW-C runs this release.
+- No configuration, journal or WAL format changes.
+
+What to watch
+- lodestar_pgwu_pfcp_usage_reports_total{result="immediate"}: reports
+  carried in responses.
+- lodestar_pgwu_pfcp_usage_immediate_failures_total and the NOC model's
+  pgwu.usageImmediateFailures: usage the PGW-U could not measure at a query
+  or deletion. That usage is missing from charging; investigate any rise.
+
+SGW-U (Sxa), same release
+- The SGW-U does the same: its Session Deletion Response carries the final
+  usage of every bearer's URR (TERMR), and it answers Query URR or QAURR
+  with IMMER reports. Only an SGW-C writing SGW-CDRs (cdr: in the SGW-C
+  configuration) sends Query URR. An older SGW-C ignores the extra IEs.
+- Enable SGW-CDRs only after every SGW-U of that SGW-C runs this release:
+  an older SGW-U sends no final report, so the last part of each PDN's
+  traffic would be missing from its SGW-CDR.
+- sgw_next_sgwu_pfcp_usage_reports_immediate_total: reports carried in
+  responses. sgw_next_sgwu_pfcp_usage_immediate_failures_total and the NOC
+  model's sgwu.usageImmediateFailures: usage the SGW-U could not measure
+  at a query or deletion; it is missing from SGW-CDRs.
+
+Rollback: none needed. An older PGW-U or SGW-U simply stops sending the
+final reports.

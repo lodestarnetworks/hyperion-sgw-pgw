@@ -1,0 +1,16 @@
+# Isolated validation fixture. The salt is public test data.
+management_listen: 10.200.60.1:8080
+sgwu_metrics_url: http://10.200.60.2:8081
+s11_listen: 10.200.10.1:2123
+s11_advertise: 10.200.10.1
+allowed_mme: [10.200.10.2]
+s5_listen: 10.200.20.1:2123
+s5_advertise: 10.200.20.1
+pgw_control: 10.200.20.2:2123
+pfcp_listen: 10.200.30.1:8805
+pfcp_advertise: 10.200.30.1
+pfcp_remote: 10.200.30.2:8805
+sgwu_access_ip: 10.200.40.1
+sgwu_core_ip: 10.200.50.1
+subscriber_salt: this-is-a-test-salt
+state_file: /var/lib/sgw-next-lab/sgw-c.wal

@@ -1,0 +1,11 @@
+management_listen: 10.77.0.41:8181
+pfcp_listen: 10.77.0.41:8805
+pfcp_advertise: 10.77.0.41
+allowed_pgwc: [10.77.0.40]
+s5_gtpu_listen: 10.77.0.41:2152
+allowed_sgwu: [10.77.0.33]
+apn: internet
+ue_pool_prefix: 10.78.0.0/24
+ue_gateway: 10.78.0.1
+datapath_backend: userspace-development
+tunnel_name: hyperion0

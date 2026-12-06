@@ -1,0 +1,52 @@
+PFCP load and overload control on Sxa
+
+Two new switches, both off by default. Nothing changes on the wire until both
+ends are enabled.
+
+SGW-C, sgw-c.yaml:
+  pfcp_load_control: true
+      The Association Setup Request to each SGW-U carries CP Function
+      Features with LOAD and OVRL (TS 29.244 clause 8.2.58). The SGW-C then
+      records the load and overload each SGW-U reports on its current
+      association. With one SGW-U this is for monitoring only. With several
+      SGW-Us (additional_user_planes, deploy/release/
+      sgwc-user-plane-selection.txt) it also steers new PDN connections
+      away from a loaded SGW-U and skips one that asks to shed all new
+      signalling. PDN connections already placed never move because of
+      load. The loss of an SGW-U is handled in deploy/release/
+      sgwc-user-plane-failover.txt; moving PDN connections to another SGW-U
+      is not built (T7).
+
+SGW-U, sgw-u.yaml:
+  load_control: true
+      To an SGW-C that announced LOAD, every PFCP Session Establishment,
+      Modification and Deletion Response carries Load Control Information:
+      the share of max_sessions in use, in steps of 5 % (TS 29.244 clause
+      6.2.3). To an SGW-C that announced OVRL, from 90 % of max_sessions it
+      also carries Overload Control Information: a request to shed 50 % of
+      new signalling at 90 %, 75 % at 95 % and 100 % when full, valid for one
+      minute, tied to the SGW-U's Node ID (clause 6.2.4). After the overload
+      ends it advertises a reduction of 0 for one minute. Sequence numbers
+      start from the SGW-U start time. Reassociation clears the SGW-C
+      observations so the new association can start at a lower number.
+
+The SGW-U reads the SGW-C's features at each Association Setup, so enable the
+SGW-U first, then the SGW-C (its next association announces the features).
+
+Metrics:
+  SGW-U  sgw_next_sgwu_load_metric, sgw_next_sgwu_overload_reduction
+  SGW-C  sgw_next_sgwc_user_plane_associated, ..._load_metric and
+         ..._overload_reduction, labelled user_plane and address; the NOC
+         model carries them as sgwc.userPlanes and sgwu.loadMetric /
+         sgwu.overloadReduction.
+
+No journal or state identity changes. Rollback: remove the keys (older
+strict YAML readers reject them) and restart; the next association announces
+no features and the SGW-U stops sending the information.
+
+3GPP TS 29.244 clauses 6.2.3, 6.2.4, 8.2.33-8.2.35, 8.2.58, 8.2.76.
+
+When overload persists at the same level, the SGW-U issues a fresh OCI
+sequence on the next session response after 30 seconds. This renews the
+one-minute validity at the SGW-C. Reordered or duplicate responses cannot
+extend that timer. With no fresh traffic the old report expires normally.

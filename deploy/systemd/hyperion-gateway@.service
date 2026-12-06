@@ -1,0 +1,26 @@
+[Unit]
+Description=Hyperion SGW/PGW %i
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=hyperion-gateway
+Group=hyperion-gateway
+UMask=0077
+StateDirectory=hyperion-gateway/%i
+StateDirectoryMode=0700
+ExecStartPre=/usr/local/libexec/hyperion-gateway/%i --config /etc/hyperion-gateway/%i.yaml --check-config
+ExecStart=/usr/local/libexec/hyperion-gateway/%i --config /etc/hyperion-gateway/%i.yaml
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+CapabilityBoundingSet=
+InaccessiblePaths=-/var/lib/hyperion-gateway-ui
+
+[Install]
+WantedBy=multi-user.target

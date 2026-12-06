@@ -1,0 +1,8 @@
+management_listen: 10.77.0.31:8081
+pfcp_listen: 10.77.0.31:8805
+pfcp_advertise: 10.77.0.31
+allowed_sgwc: [10.77.0.30]
+access_gtpu_listen: 10.77.0.31:2152
+allowed_access_peers: [10.77.0.3]
+core_gtpu_listen: 10.77.0.33:2152
+allowed_core_peers: [10.77.0.41]

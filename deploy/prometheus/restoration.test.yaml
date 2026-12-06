@@ -1,0 +1,220 @@
+rule_files:
+  - lodestar-cups-alerts.yaml
+evaluation_interval: 15s
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'sgw_next_sgwc_gtpc_path_up{job="lodestar-sgw-c",interface="S11",peer="192.0.2.1:2123"}'
+        values: '1 0x5 1x3'
+      - series: 'sgw_next_sgwc_gtpc_path_up{job="lodestar-sgw-c",interface="S11",peer="192.0.2.2:2123"}'
+        values: '1x4 0x2 1'
+      - series: 'lodestar_pgw_peer_restarts_total{job="lodestar-pgw-c"}'
+        values: '0 1x6'
+      - series: 'sgw_next_sgwc_restart_notify_failures_total{job="lodestar-sgw-c"}'
+        values: '0 1x6'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="LodestarGTPCPathDown",alertstate="firing"})'
+        eval_time: 5m
+        exp_samples: []
+      - expr: 'ALERTS{alertname="LodestarGTPCPathDown",alertstate="firing"}'
+        eval_time: 6m
+        exp_samples:
+          - labels: 'ALERTS{alertname="LodestarGTPCPathDown",alertstate="firing",interface="S11",job="lodestar-sgw-c",peer="192.0.2.1:2123",severity="critical"}'
+            value: 1
+      - expr: 'ALERTS{alertname="LodestarGTPCPathDown",alertstate="firing"}'
+        eval_time: 7m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname=~"LodestarGTPCPeerRestarted|LodestarRestartNotificationFailures",alertstate="firing"})'
+        eval_time: 2m
+        exp_samples:
+          - labels: '{}'
+            value: 2
+  - interval: 1m
+    input_series:
+      - series: 'lodestar_pgw_pco_ignored_total{job="lodestar-pgw-c",instance="stable"}'
+        values: '0+1x75'
+      - series: 'lodestar_pgw_pco_ignored_total{job="lodestar-pgw-c",instance="rising"}'
+        values: '0+0x65 5+5x10'
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="LodestarPCOIgnored",alertstate="firing"}'
+        eval_time: 70m
+        exp_samples:
+          - labels: 'ALERTS{alertname="LodestarPCOIgnored",alertstate="firing",instance="rising",job="lodestar-pgw-c",severity="warning"}'
+            value: 1
+
+  - interval: 30s
+    input_series:
+      - series: 'lodestar_pgw_subscribed_rate_oldest_pending_timestamp_seconds{node="pgw-c",apn="ims",instance="tracked"}'
+        values: '0 30+0x13 0+0x3'
+      - series: 'lodestar_pgw_subscribed_rate_oldest_pending_timestamp_seconds{node="pgw-c",apn="internet",instance="busy"}'
+        values: '0+30x18'
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="LodestarPGWSubscribedRateStalled",alertstate="firing"}'
+        eval_time: 5m30s
+        exp_samples: []
+      - expr: 'ALERTS{alertname="LodestarPGWSubscribedRateStalled",alertstate="firing"}'
+        eval_time: 7m
+        exp_samples:
+          - labels: 'ALERTS{alertname="LodestarPGWSubscribedRateStalled",alertstate="firing",severity="warning",node="pgw-c",apn="ims",instance="tracked"}'
+            value: 1
+      - expr: 'ALERTS{alertname="LodestarPGWSubscribedRateStalled",alertstate="firing"}'
+        eval_time: 8m
+        exp_samples: []
+
+  - interval: 1m
+    input_series:
+      - series: 'lodestar_pgw_gx_peer_ready{node="pgw-c",apn="ims",instance="ims-c"}'
+        values: '1 0x5 1x2'
+      - series: 'lodestar_pgw_gx_peer_ready{node="pgw-c",apn="internet",instance="internet-c"}'
+        values: '1x8'
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="LodestarPGWGxPeerUnavailable",alertstate="firing"}'
+        eval_time: 5m
+        exp_samples: []
+      - expr: 'ALERTS{alertname="LodestarPGWGxPeerUnavailable",alertstate="firing"}'
+        eval_time: 6m
+        exp_samples:
+          - labels: 'ALERTS{alertname="LodestarPGWGxPeerUnavailable",alertstate="firing",node="pgw-c",apn="ims",instance="ims-c",severity="critical"}'
+            value: 1
+      - expr: 'ALERTS{alertname="LodestarPGWGxPeerUnavailable",alertstate="firing"}'
+        eval_time: 7m
+        exp_samples: []
+
+  - interval: 15s
+    input_series:
+      - series: 'lodestar_pgwu_s5_socket_drops_total{job="lodestar-pgw-u",instance="ims-worker"}'
+        values: '20 20 21 21 21 21 21 21'
+      - series: 'sgw_next_sgwu_pfcp_socket_drops_total{job="lodestar-sgw-u",instance="sgw"}'
+        values: '0 0 2 2 2 2 2 2'
+      - series: 'lodestar_pgwu_s5_socket_drops_total{job="lodestar-pgw-u",instance="internet-worker"}'
+        values: '25 25 25 25 25 25 25 25'
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="LodestarUserPlaneSocketDrops",alertstate="firing"}'
+        eval_time: 30s
+        exp_samples:
+          - labels: 'ALERTS{alertname="LodestarUserPlaneSocketDrops",alertstate="firing",job="lodestar-pgw-u",instance="ims-worker",severity="critical"}'
+            value: 1
+          - labels: 'ALERTS{alertname="LodestarUserPlaneSocketDrops",alertstate="firing",job="lodestar-sgw-u",instance="sgw",severity="critical"}'
+            value: 1
+      - expr: 'ALERTS{alertname="LodestarUserPlaneSocketDrops",alertstate="firing"}'
+        eval_time: 1m30s
+        exp_samples: []
+
+  - interval: 15s
+    input_series:
+      - series: 'lodestar_pgwu_tun_dropped_packets_total{job="lodestar-pgw-u",instance="internet-worker",node="pgw-u",direction="tx"}'
+        values: '0 0 7 7 7 7 7'
+      - series: 'lodestar_pgwu_tun_dropped_packets_total{job="lodestar-pgw-u",instance="internet-worker",node="pgw-u",direction="rx"}'
+        values: '0 0 0 0 0 0 0'
+      - series: 'lodestar_pgwu_tun_dropped_packets_total{job="lodestar-pgw-u",instance="ims-worker",node="pgw-u",direction="rx"}'
+        values: '8 8 0 0 0 0 0'
+      - series: 'lodestar_pgwu_tun_stats_read_success{job="lodestar-pgw-u",instance="ims-worker",node="pgw-u"}'
+        values: '1 0 0 0 0 0 1'
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="LodestarPGWUTUNDrops",alertstate="firing"}'
+        eval_time: 30s
+        exp_samples:
+          - labels: 'ALERTS{alertname="LodestarPGWUTUNDrops",alertstate="firing",direction="tx",instance="internet-worker",job="lodestar-pgw-u",node="pgw-u",severity="critical"}'
+            value: 1
+      - expr: 'ALERTS{alertname="LodestarPGWUTUNStatsUnavailable",alertstate="firing"}'
+        eval_time: 1m15s
+        exp_samples:
+          - labels: 'ALERTS{alertname="LodestarPGWUTUNStatsUnavailable",alertstate="firing",instance="ims-worker",job="lodestar-pgw-u",node="pgw-u",severity="warning"}'
+            value: 1
+      - expr: 'ALERTS{alertname=~"LodestarPGWUTUN(Drops|StatsUnavailable)",alertstate="firing"}'
+        eval_time: 1m30s
+        exp_samples: []
+
+  - interval: 1m
+    input_series:
+      - series: 'sgw_next_sgwc_pending_pgw_restarts{job="lodestar-sgw-c",deployment="canary"}'
+        values: '0 1+0x5 0+0x3'
+      - series: 'sgw_next_sgwc_pending_pgw_restarts{job="lodestar-native-sgwc",deployment="pilot"}'
+        values: '1+0x2 0+0x6'
+    alert_rule_test:
+      - alertname: LodestarPGWRestartBlocksAdmission
+        eval_time: 5m
+        exp_alerts: []
+      - alertname: LodestarPGWRestartBlocksAdmission
+        eval_time: 6m
+        exp_alerts:
+          - exp_labels: {job: lodestar-sgw-c, deployment: canary, severity: critical}
+            exp_annotations:
+              summary: "SGW-C is holding new PDNs after a PGW restart"
+              description: "Check the affected PGW route, S11 acknowledgement and durable restart checkpoint before reopening admissions."
+      - alertname: LodestarPGWRestartBlocksAdmission
+        eval_time: 7m
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'lodestar_pgw_gy_peers_ready{node="pgw-c",apn="internet",instance="internet-c"}'
+        values: '2 0x6 1'
+      - series: 'lodestar_pgw_gy_events_total{node="pgw-c",apn="internet",event="continue_uncontrolled",instance="internet-c"}'
+        values: '0x3 1x5'
+    alert_rule_test:
+      - alertname: LodestarPGWGyPeerUnavailable
+        eval_time: 5m
+        exp_alerts: []
+      - alertname: LodestarPGWGyPeerUnavailable
+        eval_time: 6m
+        exp_alerts:
+          - exp_labels: {severity: critical, node: pgw-c, apn: internet, instance: internet-c}
+            exp_annotations:
+              summary: "PGW-C has no OCS association for internet"
+              description: "No configured OCS has answered Gy for five minutes. New online-charged PDNs fail with failure handling terminate, or run without credit control with continue; quota renewals of live PDNs fail the same way."
+      - alertname: LodestarPGWGyPeerUnavailable
+        eval_time: 8m
+        exp_alerts: []
+      - alertname: LodestarPGWGyUncontrolledSessions
+        eval_time: 4m
+        exp_alerts:
+          - exp_labels: {severity: critical, node: pgw-c, apn: internet, event: continue_uncontrolled, instance: internet-c}
+            exp_annotations:
+              summary: "Online-charged PDNs are running without credit control"
+              description: "The OCS did not answer within Tx and failure handling CONTINUE let PDNs on without quotas. Their usage is not reserved; restore the OCS and reconcile with the PGW usage ledger and CDRs."
+
+  - interval: 1m
+    input_series:
+      - series: 'lodestar_pgw_gx_lost_sessions{node="pgw-c",apn="ims",job="lodestar-pgw-c"}'
+        values: '0 3x15 0'
+      - series: 'lodestar_pgw_gx_restart_release_failures_total{node="pgw-c",apn="ims",job="lodestar-pgw-c"}'
+        values: '0x5 1x10'
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="LodestarPCRFLostGxSessions",alertstate="firing"}'
+        eval_time: 10m
+        exp_samples: []
+      - expr: 'ALERTS{alertname="LodestarPCRFLostGxSessions",alertstate="firing"}'
+        eval_time: 12m
+        exp_samples:
+          - labels: 'ALERTS{alertname="LodestarPCRFLostGxSessions",alertstate="firing",severity="warning",node="pgw-c",apn="ims",job="lodestar-pgw-c"}'
+            value: 1
+      - expr: 'ALERTS{alertname="LodestarPCRFRestartReleaseFailures",alertstate="firing"}'
+        eval_time: 7m
+        exp_samples:
+          - labels: 'ALERTS{alertname="LodestarPCRFRestartReleaseFailures",alertstate="firing",severity="warning",node="pgw-c",apn="ims",job="lodestar-pgw-c"}'
+            value: 1
+
+  - interval: 30s
+    input_series:
+      - series: 'sgw_next_sgwc_user_plane_associated{job="lodestar-sgw-c",user_plane="edge-b",address="10.0.0.3:8805"}'
+        values: '1 0x4 1'
+      - series: 'sgw_next_sgwc_user_plane_associated{job="lodestar-sgw-c",user_plane="core-a",address="10.0.0.2:8805"}'
+        values: '1x6'
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="LodestarSGWUserPlaneUnavailable",alertstate="firing"}'
+        eval_time: 2m
+        exp_samples:
+          - labels: 'ALERTS{alertname="LodestarSGWUserPlaneUnavailable",alertstate="firing",severity="critical",job="lodestar-sgw-c",user_plane="edge-b",address="10.0.0.3:8805"}'
+            value: 1
+
+  - interval: 1m
+    input_series:
+      - series: 'sgw_next_sgwc_user_plane_failover_releases_total{job="lodestar-sgw-c",user_plane="edge-b",address="10.0.0.3:8805"}'
+        values: '0x3 40x10'
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="LodestarSGWUserPlaneFailover",alertstate="firing"}'
+        eval_time: 5m
+        exp_samples:
+          - labels: 'ALERTS{alertname="LodestarSGWUserPlaneFailover",alertstate="firing",severity="warning",job="lodestar-sgw-c",user_plane="edge-b",address="10.0.0.3:8805"}'
+            value: 1

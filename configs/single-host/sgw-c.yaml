@@ -1,0 +1,16 @@
+management_listen: 10.77.0.30:8080
+sgwu_metrics_url: http://10.77.0.31:8081
+s11_listen: 10.77.0.30:2123
+s11_advertise: 10.77.0.30
+allowed_mme: [10.77.0.2]
+s5_listen: 10.77.0.32:2123
+s5_advertise: 10.77.0.32
+pgw_control: 10.77.0.40:2123
+pfcp_listen: 10.77.0.30:8805
+pfcp_advertise: 10.77.0.30
+pfcp_remote: 10.77.0.31:8805
+sgwu_access_ip: 10.77.0.31
+sgwu_core_ip: 10.77.0.33
+# Public test value. For persistent use, supply subscriber_salt_file instead.
+subscriber_salt: public-example-salt-for-lab-only
+arp_preemption_encoding: 3gpp

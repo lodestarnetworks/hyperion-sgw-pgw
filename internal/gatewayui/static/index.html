@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#093e4c">
+  <title>Hyperion SGW/PGW</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand"><span class="planet" aria-hidden="true"></span><span>Hyperion</span><span class="product">SGW/PGW</span></div>
+      <nav id="main-nav" hidden aria-label="Console navigation">
+        <button id="nav-overview" type="button" aria-current="page">Overview</button>
+        <button id="nav-monitoring" type="button">Monitoring</button>
+        <button id="nav-configuration" type="button">Configuration</button>
+      </nav>
+      <button id="logout" class="quiet-header" type="button" hidden>Sign out</button>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <div id="loading" class="wrap loading" role="status">Opening gateway console…</div>
+    <section id="login-panel" class="signin panel" hidden aria-labelledby="login-heading">
+      <span class="planet login-mark" aria-hidden="true"></span>
+      <h1 id="login-heading">Operator sign in</h1>
+      <p>Enter the console password to manage Hyperion SGW/PGW.</p>
+      <form id="login-form">
+        <label for="password">Console password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <div id="login-error" class="message error" role="alert" hidden></div>
+        <button class="primary" type="submit">Sign in</button>
+      </form>
+    </section>
+    <div id="workspace" class="wrap workspace" hidden>
+      <div class="page-head">
+        <h1 id="page-title"></h1>
+        <div id="status-actions" class="actions">
+          <label class="auto"><input id="refresh-auto" type="checkbox" checked> Auto-refresh</label>
+          <button id="refresh-status" type="button">Refresh</button>
+        </div>
+      </div>
+      <div id="notice" class="message" role="status" hidden></div>
+      <div id="content"></div>
+    </div>
+  </main>
+  <dialog id="confirm-action" aria-labelledby="confirm-heading" aria-describedby="confirm-body">
+    <form method="dialog">
+      <h2 id="confirm-heading"></h2>
+      <p id="confirm-body"></p>
+      <div class="actions"><button id="confirm-no" value="cancel" autofocus>Cancel</button><button class="primary" id="confirm-yes" value="confirm">Confirm</button></div>
+    </form>
+  </dialog>
+  <noscript><p class="wrap">Enable JavaScript to open the gateway console.</p></noscript>
+</body>
+</html>

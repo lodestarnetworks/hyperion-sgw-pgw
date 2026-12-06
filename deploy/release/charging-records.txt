@@ -1,0 +1,141 @@
+Offline charging records (PGW-CDR, SGW-CDR)
+==========================================
+
+What it is
+- The PGW-C writes one PGW-CDR per PDN connection (TS 32.251 clause
+  5.1.2.2, TS 32.298 PGWRecord in ASN.1 BER) into CDR files of the TS 32.297
+  format, for a mediation or billing system to collect.
+- Volumes come from the PFCP usage reports of the PGW-U, including the final
+  report in the Session Deletion Response; the charging ID is the PDN's
+  default-bearer charging ID (durable with durable_charging_ids).
+- The SGW-C writes one SGW-CDR per PDN connection (TS 32.298 SGWRecord,
+  recordType 84) the same way, from the SGW-U's usage reports. Its charging
+  ID is the one the PGW returned in the Create Session Response, so an
+  SGW-CDR joins its PGW-CDR by charging ID and P-GW address.
+- Off unless cdr: is configured, on each node separately.
+
+Upgrade order for SGW-CDRs
+- Upgrade every SGW-U of an SGW-C before adding cdr: to that SGW-C. An
+  older SGW-U sends no final usage report at deletion and refuses Query
+  URR, so each record would miss the traffic after the last 1 GiB
+  threshold report (see pfcp-final-usage-reports.txt).
+
+Configuration (PGW-C or SGW-C YAML; needs state_file)
+
+    cdr:
+      directory: /var/lib/hyperion/cdr     # exists, owned by the service user, not group/world-writable
+      node_id: pgwc1                       # 1-20 characters, no / _ . or space
+      max_file_bytes: 10485760             # optional rotation (default 10 MiB)
+      max_file_age: 15m                    # optional rotation (default 15m, 1m to 24h)
+      max_file_records: 0                  # optional rotation by count
+      volume_limit_bytes: 0                # optional partial records
+      time_limit: 0                        # optional partial records (at least 1m)
+      max_containers: 0                    # optional partial records
+      tariff_times: ["08:00", "20:00"]     # optional, UTC
+      location_change_containers: false    # optional
+
+Records
+- One record per PDN connection; dedicated bearers' traffic is included.
+  The list of traffic volumes has a container per change condition:
+  qoSChange (APN-AMBR changes from Gx), tariffTime, userLocationChange
+  (with location_change_containers), recordClosure. Before closing a
+  container for a QoS or location change, the PGW-C asks the PGW-U for the
+  usage up to that moment.
+- Partial records: volumeLimit (16), timeLimit (17) or maxChangeCond (19)
+  close a record and open the next, with recordSequenceNumber 1, 2, ...
+  The final record closes with normalRelease (0), or abnormalRelease (4)
+  when the PDN ended while the PGW-C was down.
+- localSequenceNumber counts every record of the node. A record is journaled
+  with its number before it is written, so a crash can repeat a record with
+  the same number; the mediation should drop such duplicates.
+- Fields written: recordType 85, P-GW address, charging ID, serving node
+  (SGW) address and type, APN, PDN type and address(es), dynamic address
+  flag, opening time, duration, cause, node ID, local and record sequence
+  numbers, charging characteristics (00 00) and selection mode (home
+  default), RAT, MS time zone, start and stop times, PDN connection
+  charging ID.
+
+SGW-CDR specifics
+- Fields: recordType 84, S-GW address (the SGW-C's S5/S8 control address,
+  which the PGW-CDR lists as its serving node), the PGW's charging ID,
+  serving node (MME) address and type, P-GW address used, APN, PDN type and
+  the address(es) the PGW allocated, and the common fields above.
+- Containers: qoSChange when the default bearer's QCI or ARP changes,
+  tariffTime, userLocationChange (location_change_containers: an accepted
+  Modify Bearer with a new ULI), recordClosure. Before closing a QoS or
+  location container the SGW-C asks the owning SGW-U for the usage so far.
+- A record closes when the PDN leaves the SGW-C, whatever released it
+  (MME or PGW deletion, purge, restart clean-up), after the SGW-U's final
+  usage report. If SGW-U failover releases a PDN while its SGW-U is
+  unreachable, the SGW-CDR closes with abnormalRelease (4) and includes
+  only the usage measured in reports the SGW-C received before the loss.
+- No subscriber pseudonym: join an SGW-CDR to its PGW-CDR, which carries
+  the salted SubscriberKey, by charging ID and P-GW address.
+
+Files (TS 32.297 clause 6.1)
+- Name: <node_id>_-_<10-digit file sequence>.<YYYYMMDD>_-_<hhmm>+0000.
+- A 54-octet file header (lengths, release identifiers with extensions for
+  Rel-15, opening and last-append times, CDR count, file sequence number,
+  closure reason, node address) and a 5-octet header before each CDR
+  (length, release, BER, TS 32.251).
+- Files are mode 0600. The file being written is named .open and is
+  completed with closure reason 128 (abnormal) after a crash.
+- Verify the header layout against the mediation system before relying on
+  it: it follows our reading of TS 32.297 and has only been checked with
+  this code's own reader.
+
+Optional subscriber identity fields
+- By default no IMSI, MSISDN, IMEISV or location is written; the PGW-CDR
+  carries the salted SubscriberKey in servedMNNAI as END_USER_PRIVATE and
+  the UE address with it.
+- include_imsi, include_msisdn, include_imeisv and include_user_location
+  require charging_identity_key_file on both SGW-C and PGW-C. Existing
+  location-only deployments must provision that key before upgrade.
+- The identities selected at PDN start wait in STATE_FILE.identities. The
+  CDR journal seals private snapshots, including closed container locations
+  and the exact pending BER, using AES-256-GCM with that key. CDR files
+  contain the selected fields in clear and require protected transfer.
+- Startup reads v1 entries. If the old journal contains a private
+  transition, startup requires the key and atomically compacts the ledger
+  to remove superseded clear entries and protect any remaining private
+  state. A location in a still-open container remains memory-only until
+  container closure. Provide the original key when the identity vault exists.
+  Retain the key while private records or snapshots exist. An interrupted
+  conversion can be retried. Compaction does not sanitize storage blocks
+  or copies in prior backups. Treat these as private records under the
+  normal backup retention policy.
+
+Metrics and alerts
+- lodestar_pgw_cdr_open_records, _records_total, _partial_records_total,
+  _files_total, _write_failures_total, _usage_query_failures_total,
+  _identity_missing_total; NOC model pgwc.cdr.
+- SGW-C: sgw_next_sgwc_cdr_open_records, _records_total,
+  _partial_records_total, _files_total, _write_failures_total,
+  _usage_query_failures_total, _identity_missing_total; NOC model
+  sgwc.cdr.
+- Alert LodestarCDRWriteFailures (PGW-C or SGW-C): writes keep failing for
+  5 minutes.
+- Alert LodestarSGWChargingUsageUnavailable: the SGW-U could not measure,
+  or the SGW-C could not record, usage at a query or deletion.
+
+Rollback
+- For a CDR-capable predecessor, stop new PDNs, drain existing PDNs, and
+  wait for the final records to reach the files. Stop the current gateway
+  cleanly and check the recorder closed without a journal or writer error.
+  With no pending or open records its shutdown compacts private frames to
+  v1 file/record sequence metadata. The predecessor can resume on that
+  ledger and continue both sequences. Keep the key and the protected
+  working state until this has been verified on a copy. A predecessor
+  cannot open a journal that still contains sealed frames.
+- For an older release without CDR support, also remove cdr: and any
+  unsupported charging_identity_key_file setting before starting it.
+  Retain the completed files and the matching ledger, configuration and key.
+
+Not covered
+- Per-bearer CDRs, a QoS change container for dedicated bearer changes,
+  charging characteristics from the HSS, file transfer to a mediation system
+  (Bx/FTP), and qualification against the receiving billing system.
+- SGW-CDRs for PDN connections that arrive by SGW relocation (inter-SGW
+  handover target): none is written for them yet. APN-AMBR changes do not
+  close SGW-CDR containers (the SGW-C does not keep the APN-AMBR), and an
+  MME change does not add the new MME to the serving node list.

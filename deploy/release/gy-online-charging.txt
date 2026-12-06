@@ -1,0 +1,97 @@
+PGW-C online charging (Gy)
+==========================
+
+What it is
+- The PGW-C asks an OCS for credit before a PDN connection carries data,
+  reports what was used, and stops the traffic when the OCS grants no more.
+  Diameter Credit-Control (RFC 4006, application 4) as profiled by TS 32.299
+  for the PS domain; quotas are enforced by the PGW-U through PFCP usage
+  reporting rules (TS 29.244 clause 5.2.2, see pgwu-quota-enforcement-ROLLOUT.txt).
+- Off unless a gy: section is configured. Without it nothing changes.
+
+Configuration (PGW-C YAML; needs state_file)
+
+    gy:
+      origin_host: pgw-c.example.internal     # this node's Diameter identity
+      origin_realm: example.internal
+      bind_ip: 10.0.0.5                       # private IPv4
+      peers:                                  # preferred first; failover per RFC 4006 5.5
+        - {host: ocs1.example.internal, realm: example.internal, address: 10.0.0.20:3868}
+      tx: 10s                                 # optional, RFC 4006 Tx (1s to 1m)
+      failure_handling: terminate             # terminate | continue | retry_and_terminate
+      apns:
+        internet:                             # an APN this PGW-C serves
+          - {rating_group: 100, service_identifier: 1, requested_octets: 0, requested_seconds: 0}
+
+- Exactly one rating group per APN. Every bearer of an online-charged PDN,
+  dedicated bearers included, counts against it.
+- The OCS association is checked like Gx: the CEA must come from the
+  configured host and realm and list application 4; one watchdog with
+  three answers before a lost association carries requests again.
+
+Behaviour
+- Create Session: CCR-I first, then the PGW-U session with the grant as a
+  quota URR. A refusal answers the SGW with cause #94 (request rejected); no
+  answer within Tx follows failure_handling: terminate rejects with #72,
+  continue admits the PDN without credit control, retry_and_terminate tries
+  the next OCS with the T flag, then rejects.
+- Thresholds (Volume-/Time-Quota-Threshold), exhausted quotas and
+  Validity-Time send CCR-U with Used-Service-Unit and Reporting-Reason; the
+  new grant is installed with PFCP Update URR. An exhausted quota stops that
+  PDN's traffic until new units arrive.
+- Final-Unit-Indication TERMINATE releases the PDN once the final units are
+  used: PGW-U session first (its final usage goes into the CCR-T), then a
+  Delete Bearer Request for the linked EBI to the SGW. REDIRECT and
+  RESTRICT_ACCESS are not supported as such: the PDN is kept and forwards
+  nothing until the OCS grants units again (after a Re-Auth-Request or when
+  the Validity-Time expires).
+- OCS Re-Auth-Request: answered DIAMETER_LIMITED_SUCCESS, then the usage is
+  queried from the PGW-U and reported in a CCR-U (FORCED_REAUTHORISATION).
+  Abort-Session-Request: answered, then the PDN is released and CCR-T sent.
+- Delete Session and every other PDN release end with CCR-T carrying the
+  final usage from the PGW-U's Session Deletion Response.
+- CC-Request-Number counts every request. A request still unanswered at a
+  restart is retransmitted with the T flag; credit sessions whose PDN did
+  not survive the restart are terminated with CCR-T.
+- PGW-U loss or restart: a charged PDN's PGW-U session is re-created with
+  every quota closed and the PGW-C re-authorises with the OCS. Traffic
+  pauses for one OCS round trip; it never runs unmetered. Usage the PGW-U
+  had counted but not reported before it failed is lost to charging.
+
+Optional subscriber identity fields
+- By default the CCR-I identifies the subscriber only by the salted
+  SubscriberKey, as Subscription-Id END_USER_PRIVATE.
+- send_imsi, send_msisdn: Subscription-Id END_USER_IMSI and END_USER_E164.
+- send_imeisv: User-Equipment-Info.
+- send_user_location: 3GPP-User-Location-Info (cell and tracking area).
+- Identities are sent only in the CCR-I, never logged, exported or stored.
+  The Gy journal (STATE_FILE.gy, mode 0600) holds Diameter session IDs,
+  request numbers, grants and unreported usage only.
+
+Metrics and alerts
+- lodestar_pgw_gy_peers_ready, lodestar_pgw_gy_sessions{state},
+  lodestar_pgw_gy_requests_total{type,result},
+  lodestar_pgw_gy_events_total{event}, lodestar_pgw_gy_terminations_dropped_total,
+  lodestar_pgw_gy_control_failures_total; NOC model pgwc.gy.
+- Alerts: LodestarPGWGyPeerUnavailable (5 min without an OCS),
+  LodestarPGWGyUncontrolledSessions (PDNs admitted without credit control),
+  LodestarPGWGyFinalUsageLost (CCR-T given up), LodestarPGWGyControlFailures,
+  LodestarPGWUChargingUsageUnavailable.
+- The PGW-C reports unhealthy while no OCS is reachable.
+
+Rollout and rollback
+- Upgrade every PGW-U worker of the PGW-C first (quota URRs, WAL v9), then
+  the PGW-C, then add gy:. Charged sessions do not use the PGW-U TCX fast
+  path; the portable path carries them.
+- To turn it off, remove gy: and restart: live credit sessions are then
+  never terminated (the OCS times them out) and their PDNs keep their last
+  quota until released. Drain online-charged PDNs first where possible.
+- To roll back the binaries, drain all online-charged PDNs (the PGW-U
+  rollback converter refuses live quota sessions), stop, remove gy: for the
+  older strict config reader, then follow the PGW-U and PGW-C rollback notes.
+  STATE_FILE.gy can stay; older releases ignore it.
+
+Not covered
+- Several rating groups per APN or per PCC rule, REDIRECT/RESTRICT_ACCESS
+  filters, Quota-Holding-Time, envelope reporting, Tariff-Time-Change, and
+  interoperability with an operator OCS (only a fake OCS in tests).

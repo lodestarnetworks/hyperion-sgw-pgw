@@ -1,0 +1,24 @@
+[Unit]
+Description=Hyperion SGW/PGW browser console
+After=network.target
+
+[Service]
+Type=exec
+User=hyperion-gateway
+Group=hyperion-gateway
+UMask=0077
+StateDirectory=hyperion-gateway-ui
+StateDirectoryMode=0700
+ExecStart=/usr/local/libexec/hyperion-gateway/hyperion-gateway-ui -listen 127.0.0.1:8090 -config-dir /etc/hyperion-gateway -state-dir /var/lib/hyperion-gateway-ui -bin-dir /usr/local/libexec/hyperion-gateway -service-manager systemd
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+CapabilityBoundingSet=
+ReadWritePaths=/etc/hyperion-gateway
+
+[Install]
+WantedBy=multi-user.target

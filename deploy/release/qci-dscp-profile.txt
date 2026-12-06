@@ -1,0 +1,33 @@
+Optional EPS bearer transport markings
+
+SGW-C and PGW-C accept the following YAML. The option is disabled by default.
+An existing qci_dscp map continues to work on its own.
+
+qci_dscp_profile: rfc4594
+
+The profile selects outer GTP-U DSCPs using the service examples in
+3GPP TS 23.203 table 6.1.7 and the service classes in RFC 4594 section 2.3.
+It is an operator mapping. Both standards leave room for local policy.
+
+QCI   DSCP       Typical traffic
+1     EF   46    Conversational voice
+2     AF41 34    Conversational video
+3     CS4  32    Real-time interactive traffic
+4     AF31 26    Buffered streaming
+5     CS5  40    IMS signalling
+
+Other QCIs receive CS0. Add qci_dscp entries to override any QCI, including
+an explicit 0 to send CS0. The gateways use these values for the existing
+PFCP Transport Level Marking procedure (TS 29.244 section 8.2.12).
+Inner UE packet headers and outer ECN use the existing forwarding rules.
+Radio scheduling, admission priority and transport queue weights are separate
+settings. Match the profile to the DSCP classes provisioned on the transport.
+
+For a rollout, validate both control-plane configs and confirm worker support
+before draining and recreating the affected PDNs. Existing forwarding rules
+may survive a control-plane restart. Portable workers support per-bearer
+values. Kernel-GTP workers require the same codepoint on all bearers sharing
+each socket; qualify compatible overrides before enabling this profile there.
+To reverse, drain, restore the previous map, remove qci_dscp_profile, and
+recreate the PDNs. See sgw-gtpu-transport-marking.txt and
+pgw-gtpu-transport-marking.txt for worker and WAL rollback.

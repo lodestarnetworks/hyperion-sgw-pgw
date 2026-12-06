@@ -1,0 +1,50 @@
+SGW-C: release the PDN connections of a lost SGW-U
+
+Off by default. Only with additional_user_planes
+(deploy/release/sgwc-user-plane-selection.txt).
+
+  user_plane_failover_after: 30s   # at least 5s; empty means never
+  user_plane_failover_rate: 20     # PDN connections per second, 1-1000
+
+When an SGW-U's PFCP association has stayed lost for
+user_plane_failover_after (its heartbeats go unanswered, TS 23.007 clause
+20.2.9.1), and at least one other SGW-U that is not draining is associated,
+the SGW-C releases the PDN connections placed on the lost SGW-U, at
+user_plane_failover_rate per second:
+  - removes the PDN from its journal (no PFCP: the SGW-U is unreachable);
+  - sends Delete Session Request to the PGW, which frees the UE address and
+    ends the Gx session;
+  - sends Delete Bearer Request for the default bearer with cause #8
+    "Reactivation requested" to the MME, so the phone reconnects at once and
+    is placed on an SGW-U that works.
+It stops as soon as the SGW-U is associated again; its replay loop then
+restores the PDN connections that are left. With no other SGW-U associated
+nothing is released: the phones would only fail to reconnect. A PDN
+connection in the middle of an SGW relocation is left until the relocation
+ends, and a release that fails locally is retried every second; once nothing
+is left on the lost SGW-U, the SGW-C stops looking at it until it is
+associated again.
+
+TS 23.007 clause 16.1A.4 also allows moving the PFCP sessions to a standby
+SGW-U that takes over the failed one's addresses. That is not built (it
+needs SGW-U address takeover).
+
+What users notice: a short interruption on the affected PDN connections, as
+on any SGW-U loss, then reconnection. Calls on an affected IMS PDN drop.
+
+Choose user_plane_failover_after longer than an SGW-U restart (process
+restart and reassociation, normally under 10 s) so a restart is not turned
+into a mass reconnection: 30 s is a reasonable start. At 20/s, 10,000 PDN
+connections take about 8 minutes; the MME and HSS see that many
+reconnections.
+
+Metrics, labelled user_plane and address:
+  sgw_next_sgwc_user_plane_failover_releases_total
+  sgw_next_sgwc_user_plane_failover_failures_total
+NOC model sgwc.userPlanes[].failoverReleases/failoverFailures. A PGW or MME
+that was not told counts in sgw_next_sgwc_restart_notify_failures_total.
+Alert LodestarSGWUserPlaneFailover.
+
+No journal format change. Rollback: remove the keys and restart.
+
+3GPP TS 23.007 clauses 16.1A.4 and 20.2.9.1; TS 29.274 clause 7.2.9.2.
