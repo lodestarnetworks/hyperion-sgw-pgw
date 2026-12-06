@@ -15,7 +15,7 @@ Leave that terminal open. It prints the browser address and the path to a privat
 
 ## 2. See what is running
 
-**Overview** should show **4 of 4 roles healthy** once both gateway pairs are connected. Select **View details** on a role or open **Monitoring**. SGW-C shows sessions and bearers. SGW-U shows forwarded packets and bytes. The PGW roles show their own session and traffic counters. Zero sessions is expected in this gateway-only example. In the full LTE bundle, run `./interop/quickstart.sh` from the top-level directory to connect a simulated phone and check data transfer.
+**Overview** should show **4 of 4 roles healthy** once both gateway pairs are connected. Select **View details** on a role or open **Monitoring**. SGW-C shows sessions and bearers. SGW-U shows forwarded packets and bytes. The PGW roles show their own session and traffic counters. Zero sessions is expected in this gateway-only example. To connect a simulated phone and check data transfer through both gateways, follow the [full LTE quickstart](https://github.com/lodestarnetworks/hyperion-mme/blob/main/docs/LTE-QUICKSTART.md).
 
 ![Overview showing all four healthy roles in the gateway demo](console-overview.png)
 
