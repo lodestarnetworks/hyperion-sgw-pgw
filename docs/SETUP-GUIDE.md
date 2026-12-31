@@ -9,12 +9,11 @@ This guide takes you from an empty Linux machine to a phone that reaches the int
 If your network is a member of the Community Networks Federation, you can use its shared MME and HSS instead of your own. [Connect to the CNF cores](#connect-to-the-cnf-cores)
 
 ```mermaid
-flowchart LR
-  phone((Phone)) --- enb[eNodeB]
-  enb -- "S1-MME, SCTP 36412" --> mme[MME]
+flowchart TB
+  enb[eNodeB] -- "S1-MME, SCTP 36412" --> mme[MME]
   enb -- "S1-U, UDP 2152" --> gw[Hyperion SGW/PGW]
-  mme -- "S11, UDP 2123" --> gw
   mme -- "S6a" --> hss[HSS]
+  mme -- "S11, UDP 2123" --> gw
   gw --> net((Internet))
 ```
 
@@ -206,16 +205,18 @@ It shows the four parts of the gateway as `healthy`. If it refused your MME or y
 The [Community Networks Federation](https://lodestarnetworks.co.uk/cnf/) (CNF) runs a shared Hyperion MME and Hyperion HSS. Members keep their own radio sites and gateways. A phone then signs in at the shared core, and its internet traffic leaves through your own connection.
 
 ```mermaid
-flowchart LR
-  subgraph site [Your site]
-    enb[eNodeB] -- "S1-U, UDP 2152" --> gw[Hyperion SGW/PGW]
-    gw --> net((Your internet))
-  end
+flowchart TB
   subgraph core [CNF core]
+    direction LR
     mme[Shared MME] -- "S6a" --> hss[Shared HSS]
   end
-  enb -- "S1-MME, SCTP 36412" --> mme
-  mme -- "S11, UDP 2123" --> gw
+  subgraph site [Your site]
+    direction LR
+    enb[eNodeB] -- "S1-U" --> gw[Hyperion SGW/PGW]
+    gw --> net((Internet))
+  end
+  core -- "MME to gateway<br>S11, UDP 2123" --> site
+  site -- "eNodeB to MME<br>S1-MME, SCTP 36412" --> core
 ```
 
 You do not need an MME or HSS of your own for this.
