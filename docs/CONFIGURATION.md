@@ -32,7 +32,7 @@ Try changing the PGW controller’s monitoring port in the private demo. This gi
 
 ## Use the console on your gateway
 
-Install the supplied service on the machine that holds the four role files. The guide covers the service account, password, SSH access, backups and how to enable restart buttons for those four local services. [Install the gateway console](CONSOLE-INSTALL.md)
+The [one-command installer](INSTALL.md) sets up the gateway and this console together on one machine. To do it by hand, install the supplied service on the machine that holds the four role files. The guide covers the service account, password, SSH access, backups and how to enable restart buttons for those four local services. [Install the gateway console](CONSOLE-INSTALL.md)
 
 On a split-host installation, the console can monitor reachable management addresses. Saving writes to its local configuration directory. Distribute changes and restart remote daemons through your deployment system.
 
@@ -55,7 +55,7 @@ Start with one APN (the name of the packet network), `internet`, and one IPv4 po
 | Where to look | What to set first |
 | --- | --- |
 | [SGW-C file](../configs/single-host/sgw-c.yaml) | `allowed_mme` contains the MME’s S11 source, here `10.77.0.2`. Point the MME’s SGW selection to `10.77.0.30`. |
-| [SGW-U file](../configs/single-host/sgw-u.yaml) | `allowed_access_peers` contains the eNodeB’s GTP-U source, here `10.77.0.3`. The eNodeB sends user traffic to `10.77.0.31`. |
+| [SGW-U file](../configs/single-host/sgw-u.yaml) | `allowed_access_peers` contains the eNodeB’s GTP-U source, here `10.77.0.3`, or a network that includes it. The eNodeB sends user traffic to `10.77.0.31`. |
 | [PGW-C file](../configs/single-host/pgw-c.yaml) | Set the APN, pool, gateway and two reachable DNS servers. Point the MME’s PGW selection for `internet` to `10.77.0.40`. The sample DNS addresses are placeholders. |
 | [PGW-U file](../configs/single-host/pgw-u.yaml) | Match `apn`, `ue_pool_prefix` and `ue_gateway` to PGW-C. Route return traffic for the UE pool to this host. The sample tunnel is `hyperion0`. |
 | HSS and test phone | Give the test subscriber the IPv4 `internet` APN in the HSS and select that APN on the phone. |

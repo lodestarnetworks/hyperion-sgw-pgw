@@ -1,0 +1,17 @@
+# PGW-U connects phones to the packet network through a tunnel interface.
+management_listen: {{at 41}}:{{.Ports.PGWU}}
+debug_listen: 127.0.0.1:{{.Ports.PGWUDebug}}
+pfcp_listen: {{at 41}}:8805
+pfcp_advertise: {{at 41}}
+allowed_pgwc: [{{at 40}}]
+s5_gtpu_listen: {{at 41}}:2152
+allowed_sgwu: [{{at 33}}]
+# Keep these three the same as in pgw-c.yaml.
+apn: {{yaml .APN}}
+ue_pool_prefix: {{.Pool}}
+ue_gateway: {{.Gateway}}
+datapath_backend: tun-multiqueue
+gtpu_workers: 2
+production: true
+state_file: {{.StateDir}}/pgw-u/state.wal
+tunnel_name: hyperion0

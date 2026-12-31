@@ -10,7 +10,7 @@ import (
 // TS 29.274 clause 8.22. Each S11 or S5 control socket advertises a
 // reachable F-TEID in its configured family. The two legs are independent.
 func validateGTPCAddress(local, address netip.Addr, field string, allowLoopback bool, site ...netip.Prefix) error {
-	if !pfcp.SameEndpointFamily(local, address) || !(siteControlAddress(address, site) || allowLoopback && address.Is4() && address.IsLoopback()) {
+	if !pfcp.SameEndpointFamily(local, address) || !(siteAddress(address, site) || allowLoopback && address.Is4() && address.IsLoopback()) {
 		if len(site) == 0 {
 			return fmt.Errorf("config: %s requires 10.0.0.0/8 or an IPv6 ULA in the bound socket family", field)
 		}

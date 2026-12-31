@@ -1,0 +1,15 @@
+# SGW-U carries phone traffic between the eNodeBs and the PGW-U.
+management_listen: {{at 31}}:{{.Ports.SGWU}}
+debug_listen: 127.0.0.1:{{.Ports.SGWUDebug}}
+pfcp_listen: {{at 31}}:8805
+pfcp_advertise: {{at 31}}
+allowed_sgwc: [{{at 30}}]
+# S1-U. eNodeBs send phone traffic to this address.
+access_gtpu_listen: {{.S1U}}:2152
+# eNodeBs that may use this gateway, as addresses or subnets. {{at 4}} is for
+# eNodeB software on this machine, and {{at 3}} for "hyperion-gateway test".
+# To add one: sudo hyperion-gateway allow-enodeb ADDRESS
+allowed_access_peers: [{{join .ENodeBs}}]
+site_access_prefixes: [172.16.0.0/12, 192.168.0.0/16]
+core_gtpu_listen: {{at 33}}:2152
+allowed_core_peers: [{{at 41}}]

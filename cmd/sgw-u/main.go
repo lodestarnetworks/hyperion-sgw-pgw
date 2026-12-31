@@ -78,7 +78,7 @@ func run(parent context.Context, path string, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	allowedAccess, err := config.Addrs(value.AllowedAccessPeers, "allowedAccessPeers")
+	allowedAccess, accessSubnets, err := value.AccessPeers()
 	if err != nil {
 		return err
 	}
@@ -158,7 +158,7 @@ func run(parent context.Context, path string, logger *slog.Logger) error {
 	forwarder, err := dataplane.Listen(dataplane.Config{
 		Scheduler: value.Scheduler,
 		Access:    access, Core: core,
-		AllowedAccessPeers: allowedAccess, AllowedCorePeers: allowedCore,
+		AllowedAccessPeers: allowedAccess, AllowedAccessSubnets: accessSubnets, AllowedCorePeers: allowedCore,
 		RequireBearerAccessPeer: value.RequireBearerAccessPeer,
 		SocketBufferBytes:       value.SocketBufferBytes,
 		PacketBatchSize:         value.GTPUBatchSize,

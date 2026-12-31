@@ -72,7 +72,7 @@ var gatewayFields = map[string]fieldSpec{
 	"sgwu_access_ip":        {"SGW-U radio address", "S1-U address given to the eNodeB.", "text"},
 	"sgwu_core_ip":          {"SGW-U core address", "S5-U address used between SGW-U and PGW-U.", "text"},
 	"access_gtpu_listen":    {"Radio traffic listener", "Local S1-U address and UDP port.", "text"},
-	"allowed_access_peers":  {"Allowed radio peers", "Source addresses of the eNodeBs sending GTP-U traffic.", "list"},
+	"allowed_access_peers":  {"Allowed radio peers", "Source addresses of the eNodeBs sending GTP-U traffic, or networks such as 10.77.0.0/24.", "list"},
 	"core_gtpu_listen":      {"Core traffic listener", "Local S5-U address and UDP port for PGW traffic.", "text"},
 	"allowed_core_peers":    {"Allowed core peers", "GTP-U source addresses of the PGW user planes.", "list"},
 	"allowed_sgwc":          {"Allowed SGW controllers", "PFCP source addresses of the SGW controllers.", "list"},
@@ -88,7 +88,7 @@ var gatewayFields = map[string]fieldSpec{
 	"s5_gtpu_listen":        {"S5 user traffic listener", "Local S5-U address and UDP port for SGW traffic.", "text"},
 	"allowed_sgwu":          {"Allowed SGW user planes", "SGW-U addresses allowed to send GTP-U traffic.", "list"},
 	"allowed_pgwc":          {"Allowed PGW controllers", "PFCP source addresses of the PGW controllers.", "list"},
-	"tunnel_name":           {"Packet network interface", "Local tunnel interface used for subscriber traffic.", "text"},
+	"tunnel_name":           {"Packet network interface", "Name of the tunnel that the PGW-U creates for subscriber traffic. Do not enter a network card.", "text"},
 }
 
 func newConfigStore(dir string) (*configStore, error) {
@@ -282,11 +282,16 @@ func checkRole(role, path string) error {
 		return errConfigRole
 	}
 	if err != nil {
-		// Native errors can quote uneditable YAML or private file locations.
+		// Native errors can quote uneditable YAML or private file locations. One
+		// field's name can be part of another word, such as apn in apn_profiles.
+		field := ""
 		for _, key := range roleFields[role] {
-			if strings.Contains(err.Error(), key) {
-				return fmt.Errorf("%w: %s rejected %s. Check the value and its matching peer or pool", errConfigInput, role, gatewayFields[key].label)
+			if len(key) > len(field) && strings.Contains(err.Error(), key) {
+				field = key
 			}
+		}
+		if field != "" {
+			return fmt.Errorf("%w: %s rejected %s. Check the value and its matching peer or pool", errConfigInput, role, gatewayFields[field].label)
 		}
 		return fmt.Errorf("%w: %s rejected the configuration; check the role fields and run --check-config locally for details", errConfigInput, role)
 	}

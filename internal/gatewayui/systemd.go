@@ -9,6 +9,8 @@ import (
 	"os/user"
 	"path/filepath"
 	"strings"
+
+	"github.com/lodestarnetworks/hyperion-sgw-pgw/internal/controlstate"
 )
 
 const unitProperties = "Id,LoadState,NeedDaemonReload,WorkingDirectory,RootDirectory,RootImage,BindPaths,BindReadOnlyPaths,TemporaryFileSystem"
@@ -53,7 +55,10 @@ func restartSystemd(ctx context.Context, executable, manager, binDir, configDir,
 	if role == "sgw-c" || role == "pgw-c" {
 		cmd := exec.CommandContext(ctx, binary, "--config", config, "--check-state")
 		cmd.Dir = workingDir
-		if err := cmd.Run(); err != nil {
+		if out, err := cmd.CombinedOutput(); err != nil {
+			if strings.Contains(string(out), controlstate.ErrIdentityMismatch.Error()) {
+				return fmt.Errorf("%w: the saved sessions belong to the previous settings. On a gateway from deploy/install.sh, apply the new ones with: sudo hyperion-gateway apply", errConfigInput)
+			}
 			return fmt.Errorf("%w: controller state preflight failed. Check journal access, identity and required credentials", errConfigInput)
 		}
 	}

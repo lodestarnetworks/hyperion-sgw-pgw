@@ -1,5 +1,7 @@
 # Install the browser console and four gateway services
 
+The [one-command installer](INSTALL.md) does all of this for four roles on one machine. Follow this guide to choose every setting yourself, or to spread the roles over several hosts.
+
 This example installs the portable Linux gateway on a dedicated, systemd-managed host. It uses a local browser login and lets an operator validate, save and restart one role at a time. For a first look, use the temporary lab in [the configuration guide](CONFIGURATION.md).
 
 ## 1. Install the files

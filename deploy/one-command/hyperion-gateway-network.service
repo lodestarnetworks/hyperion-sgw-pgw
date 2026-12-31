@@ -1,0 +1,18 @@
+# Managed by the Hyperion SGW/PGW installer.
+[Unit]
+Description=Hyperion SGW/PGW internal addresses, forwarding and NAT
+Documentation=https://github.com/lodestarnetworks/hyperion-sgw-pgw
+Wants=network-online.target
+After=network-online.target nftables.service firewalld.service ufw.service docker.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# Without RemainAfterExit this runs again whenever a role starts, and so
+# restores addresses or rules that something else removed. "inactive (dead)" is
+# its normal state.
+ExecStart=/usr/local/bin/hyperion-gateway host-up
+
+[Install]
+# Restarting these firewalls deletes the NAT rules, so run after them as well.
+WantedBy=multi-user.target nftables.service firewalld.service

@@ -1,0 +1,26 @@
+# SGW-C handles signalling with the MME.
+management_listen: {{at 30}}:{{.Ports.SGWC}}
+sgwu_metrics_url: http://{{at 31}}:{{.Ports.SGWU}}
+# S11. The MME sends its session requests to this address.
+s11_listen: {{.S11}}:2123
+s11_advertise: {{.S11}}
+# MMEs that may use this gateway. {{at 2}} is for an MME on this machine, and
+# {{at 3}} for the command "hyperion-gateway test".
+# To add one: sudo hyperion-gateway allow-mme ADDRESS
+allowed_mme: [{{join .MMEs}}]
+site_control_prefixes: [172.16.0.0/12, 192.168.0.0/16]
+site_access_prefixes: [172.16.0.0/12, 192.168.0.0/16]
+s5_listen: {{at 32}}:2123
+s5_advertise: {{at 32}}
+pgw_control: {{at 40}}:2123
+pfcp_listen: {{at 30}}:8805
+pfcp_advertise: {{at 30}}
+pfcp_remote: {{at 31}}:8805
+# The S1-U address below reaches the eNodeB through the MME.
+sgwu_access_ip: {{.S1U}}
+sgwu_core_ip: {{at 33}}
+subscriber_salt_file: {{.SaltFile}}
+# Where the restart counter starts. The MME sees a new installation as a restart.
+recovery_counter: {{.Recovery}}
+state_file: {{.StateDir}}/sgw-c/state.wal
+arp_preemption_encoding: 3gpp

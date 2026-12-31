@@ -9,6 +9,7 @@ import (
 	"github.com/lodestarnetworks/hyperion-sgw-pgw/pkg/pfcp"
 	"net"
 	"net/netip"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -44,6 +45,9 @@ type Config struct {
 	PacketBatchSize         int
 	BufferClasses           []BufferClassConfig
 	QERBurstDuration        time.Duration
+	// AllowedAccessSubnets admits every eNB in these subnets, in addition to
+	// the exact addresses in AllowedAccessPeers.
+	AllowedAccessSubnets []netip.Prefix
 }
 
 type Counters struct {
@@ -214,6 +218,7 @@ type Forwarder struct {
 	incomingErrors          gtpucontrol.PeerLimit
 	requireBearerAccessPeer bool
 	allowedAccess           map[netip.Addr]struct{}
+	allowedAccessSubnets    []netip.Prefix
 	allowedCore             map[netip.Addr]struct{}
 	packetBatchSize         int
 	fastPath                FastPath
@@ -274,7 +279,7 @@ func Listen(config Config, store *rules.Store) (*Forwarder, error) {
 	if !pfcp.EndpointAddress(config.Access.Addr()) || !pfcp.EndpointAddress(config.Core.Addr()) {
 		return nil, errors.New("sgwu dataplane: GTP-U binds must be assigned unicast addresses")
 	}
-	if len(config.AllowedAccessPeers) == 0 || len(config.AllowedCorePeers) == 0 {
+	if len(config.AllowedAccessPeers)+len(config.AllowedAccessSubnets) == 0 || len(config.AllowedCorePeers) == 0 {
 		return nil, errors.New("sgwu dataplane: access and core peer allowlists are required")
 	}
 	if config.SocketBufferBytes < 0 || config.SocketBufferBytes > 1<<30 {
@@ -361,7 +366,7 @@ func Listen(config Config, store *rules.Store) (*Forwarder, error) {
 		scheduling: scheduling,
 		access:     access, core: core, rules: store,
 		buffers:       buffers,
-		allowedAccess: allowedAccess, allowedCore: allowedCore,
+		allowedAccess: allowedAccess, allowedAccessSubnets: config.AllowedAccessSubnets, allowedCore: allowedCore,
 		requireBearerAccessPeer: config.RequireBearerAccessPeer,
 		packetBatchSize:         config.PacketBatchSize,
 		policy:                  newPolicyEngine(config.QERBurstDuration),
@@ -1212,8 +1217,10 @@ func (f *Forwarder) peerAllowed(source rules.SourceInterface, peer netip.Addr) b
 	} else {
 		allowed = f.allowedCore
 	}
-	_, ok := allowed[peer]
-	return ok
+	if _, ok := allowed[peer]; ok {
+		return true
+	}
+	return source == rules.SourceAccess && slices.ContainsFunc(f.allowedAccessSubnets, func(subnet netip.Prefix) bool { return subnet.Contains(peer) })
 }
 
 var latencyBounds = [...]time.Duration{

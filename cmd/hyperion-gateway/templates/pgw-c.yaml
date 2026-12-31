@@ -1,0 +1,28 @@
+# PGW-C gives each phone its address, DNS servers and speed limit.
+# After changing the APN, pool, DNS servers, MTU or speed limit, run:
+#   sudo hyperion-gateway apply
+management_listen: {{at 40}}:{{.Ports.PGWC}}
+s5_listen: {{at 40}}:2123
+s5_advertise: {{at 40}}
+allowed_sgw: [{{at 32}}]
+pfcp_listen: {{at 40}}:8805
+pfcp_advertise: {{at 40}}
+pfcp_remote: {{at 41}}:8805
+pgwu_user_ip: {{at 41}}
+# The phone, its HSS profile, pgw-u.yaml and this file must name the same APN,
+# and the MME too if its settings list APNs.
+apn: {{yaml .APN}}
+gx_dedicated_rules: false
+ue_pool_prefix: {{.Pool}}
+ue_gateway: {{.Gateway}}
+dns_ipv4: [{{join .DNS}}]
+ipv4_link_mtu: {{.MTU}}
+# Speed limit per phone in bits per second. A lower rate in the phone's HSS
+# profile takes precedence.
+apn_ambr_uplink_bps: 1000000000
+apn_ambr_downlink_bps: 1000000000
+subscriber_salt_file: {{.SaltFile}}
+# Where the restart counter starts. The SGW-C sees a new installation as a restart.
+recovery_counter: {{.Recovery}}
+state_file: {{.StateDir}}/pgw-c/state.wal
+arp_preemption_encoding: 3gpp

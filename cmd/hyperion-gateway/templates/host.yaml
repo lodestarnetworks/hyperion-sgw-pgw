@@ -1,0 +1,19 @@
+# What the installer set up on this machine around the four gateway roles.
+# After an edit, run: sudo systemctl start hyperion-gateway-network
+#
+# Addresses on the loopback interface for traffic between the roles. Nobody else can
+# reach them, so an address of your network does not belong here.
+internal_addresses: [{{join .Internal}}]
+# For an MME and an eNodeB on this machine, and for the simulated ones of the
+# command "hyperion-gateway test".
+local_mme: {{at 2}}
+local_enodeb: {{at 4}}
+test_address: {{at 3}}
+# The web console listens at this port on 127.0.0.1. To change it, edit this line
+# and run the installer again.
+console_port: {{.Ports.Console}}
+# Phones reach the internet through this machine's own address (NAT). With
+# false, route {{.Pool}} back to this machine from your network instead.
+nat: {{.NAT}}
+# Phones cannot open connections to this machine itself unless this is true.
+phones_reach_host: false

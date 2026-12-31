@@ -408,9 +408,9 @@ async function writeConfig(save) {
       {revision:editor.revision, values});
     if (version !== configVersion) return;
     if (save) showEditor(data);
-    message("notice", save
-      ? "Configuration saved. Restart " + role.toUpperCase() + " to apply the saved settings."
-      : "Configuration is valid.");
+    message("notice", !save ? "Configuration is valid."
+      : session?.canRestart ? "Configuration saved. Restart " + role.toUpperCase() + " to apply the saved settings."
+      : "Configuration saved, but not in use yet. Restart " + role.toUpperCase() + ", or run on the gateway: sudo hyperion-gateway apply");
   } catch (err) {
     if (version === configVersion && editor) configError(err);
   } finally { if (version === configVersion) { saving = false; updateEditor(); } }

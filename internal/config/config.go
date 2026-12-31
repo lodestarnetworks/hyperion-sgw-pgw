@@ -49,7 +49,11 @@ type SGWU struct {
 	// LoadControl reports PFCP load and overload to SGW-Cs that ask for it
 	// (TS 29.244 clauses 6.2.3, 6.2.4); the load is the share of
 	// max_sessions in use.
-	LoadControl                 bool              `json:"loadControl,omitempty" yaml:"load_control,omitempty"`
+	LoadControl bool `json:"loadControl,omitempty" yaml:"load_control,omitempty"`
+	// SiteAccessPrefixes permits S1-U addresses in these RFC 1918 subnets as
+	// well as in 10.0.0.0/8, for eNodeBs on an ordinary LAN. AllowedAccessPeers
+	// takes eNodeB addresses and, in CIDR notation, subnets; see AccessPeers.
+	SiteAccessPrefixes          []netip.Prefix    `json:"siteAccessPrefixes,omitempty" yaml:"site_access_prefixes,omitempty"`
 	SiteControlPrefixes         []netip.Prefix    `json:"siteControlPrefixes,omitempty" yaml:"site_control_prefixes,omitempty"`
 	PFCPDSCP                    uint8             `json:"pfcpDscp,omitempty" yaml:"pfcp_dscp,omitempty"`
 	GTPUPathEcho                *GTPUPathEcho     `json:"gtpuPathEcho,omitempty" yaml:"gtpu_path_echo,omitempty"`
@@ -132,6 +136,7 @@ type SGWC struct {
 	UserPlaneFailoverRate  int    `json:"userPlaneFailoverRate,omitempty" yaml:"user_plane_failover_rate,omitempty"`
 
 	SiteControlPrefixes      []netip.Prefix     `json:"siteControlPrefixes,omitempty" yaml:"site_control_prefixes,omitempty"`
+	SiteAccessPrefixes       []netip.Prefix     `json:"siteAccessPrefixes,omitempty" yaml:"site_access_prefixes,omitempty"` // for sgwu_access_ip; see SGWU
 	GTPCPriorityDSCP         gtpv2.PriorityDSCP `json:"gtpcPriorityDscp,omitempty" yaml:"gtpc_priority_dscp,omitempty"`
 	PFCPDSCP                 uint8              `json:"pfcpDscp,omitempty" yaml:"pfcp_dscp,omitempty"`
 	GTPCDSCP                 uint8              `json:"gtpcDscp,omitempty" yaml:"gtpc_dscp,omitempty"`
@@ -472,7 +477,10 @@ func LoadSGWU(path string) (SGWU, error) {
 	if err := load(path, &value); err != nil {
 		return SGWU{}, err
 	}
-	if err := validateSiteControlPrefixes(value.SiteControlPrefixes); err != nil {
+	if err := validateSitePrefixes("site_control_prefixes", value.SiteControlPrefixes); err != nil {
+		return SGWU{}, err
+	}
+	if err := validateSitePrefixes("site_access_prefixes", value.SiteAccessPrefixes); err != nil {
 		return SGWU{}, err
 	}
 	if value.PFCPDSCP > 63 {
@@ -655,8 +663,13 @@ func LoadSGWU(path string) (SGWU, error) {
 	if err := requireLodestarAddrPort(value.ManagementListen, "management_listen"); err != nil {
 		return SGWU{}, err
 	}
-	if err := validateGTPUInterface(value.AccessGTPUListen, "access_gtpu_listen", value.AllowedAccessPeers, value.FastPath.Mode == "off"); err != nil {
+	if err := validateGTPUInterface(value.AccessGTPUListen, "access_gtpu_listen", nil, value.FastPath.Mode == "off", value.SiteAccessPrefixes...); err != nil {
 		return SGWU{}, err
+	}
+	if _, subnets, err := value.AccessPeers(); err != nil {
+		return SGWU{}, err
+	} else if len(subnets) != 0 && value.FastPath.Mode != "off" {
+		return SGWU{}, errors.New("config: SGW-U fast_path needs exact addresses in allowed_access_peers, not subnets")
 	}
 	if err := validateGTPUInterface(value.CoreGTPUListen, "core_gtpu_listen", value.AllowedCorePeers, value.FastPath.Mode == "off"); err != nil {
 		return SGWU{}, err
@@ -817,7 +830,10 @@ func loadSGWC(path string) (SGWC, error) {
 	if err := load(path, &value); err != nil {
 		return SGWC{}, err
 	}
-	if err := validateSiteControlPrefixes(value.SiteControlPrefixes); err != nil {
+	if err := validateSitePrefixes("site_control_prefixes", value.SiteControlPrefixes); err != nil {
+		return SGWC{}, err
+	}
+	if err := validateSitePrefixes("site_access_prefixes", value.SiteAccessPrefixes); err != nil {
 		return SGWC{}, err
 	}
 	if value.HSSSubscribedAPNAMBR && value.StateFile == "" {
@@ -1005,10 +1021,11 @@ func loadSGWC(path string) (SGWC, error) {
 	if _, err := value.PGWControlPeers(); err != nil {
 		return SGWC{}, err
 	}
-	for field, address := range map[string]string{"sgwu_access_ip": value.SGWUAccessIP, "sgwu_core_ip": value.SGWUCoreIP} {
-		if err := requireGTPUAddress(address, field); err != nil {
-			return SGWC{}, err
-		}
+	if err := requireGTPUAddress(value.SGWUAccessIP, "sgwu_access_ip", value.SiteAccessPrefixes...); err != nil {
+		return SGWC{}, err
+	}
+	if err := requireGTPUAddress(value.SGWUCoreIP, "sgwu_core_ip"); err != nil {
+		return SGWC{}, err
 	}
 	if err := requireLodestarURL(value.SGWUMetricsURL, "sgwu_metrics_url"); err != nil {
 		return SGWC{}, err
@@ -1088,7 +1105,7 @@ func normalizePGWCAPNProfiles(value *PGWC) error {
 		seen[apn] = struct{}{}
 		profile.APN = apn
 		if profile.UEPoolPrefix != "" && len(profile.DNSIPv4) != 2 {
-			return fmt.Errorf("config: apn_profiles[%d] requires exactly two IPv4 DNS servers", index)
+			return fmt.Errorf("config: apn_profiles[%d].dns_ipv4 requires exactly two IPv4 DNS servers", index)
 		}
 		if len(profile.PCSCFIPv4) > gtpv2.MaxPCSCFAddresses {
 			return fmt.Errorf("config: apn_profiles[%d] supports at most %d IPv4 P-CSCF addresses", index, gtpv2.MaxPCSCFAddresses)
@@ -1098,10 +1115,13 @@ func normalizePGWCAPNProfiles(value *PGWC) error {
 			return fmt.Errorf("config: apn_profiles[%d].ipv4_link_mtu: %w", index, err)
 		}
 		profile.IPv4LinkMTU = uint16(mtu)
-		if profile.APNAMBRUplinkBPS == 0 || profile.APNAMBRDownlinkBPS == 0 ||
-			profile.APNAMBRUplinkBPS%1000 != 0 || profile.APNAMBRDownlinkBPS%1000 != 0 ||
-			profile.APNAMBRUplinkBPS > maxAMBRBPS || profile.APNAMBRDownlinkBPS > maxAMBRBPS {
-			return fmt.Errorf("config: apn_profiles[%d] APN-AMBR must be non-zero whole kilobits per second expressed in bits per second", index)
+		for _, rate := range []struct {
+			field string
+			bps   uint64
+		}{{"apn_ambr_uplink_bps", profile.APNAMBRUplinkBPS}, {"apn_ambr_downlink_bps", profile.APNAMBRDownlinkBPS}} {
+			if rate.bps == 0 || rate.bps%1000 != 0 || rate.bps > maxAMBRBPS {
+				return fmt.Errorf("config: apn_profiles[%d].%s: APN-AMBR must be non-zero whole kilobits per second expressed in bits per second", index, rate.field)
+			}
 		}
 		if profile.UEPoolPrefix == "" && (profile.UEIPv6PoolPrefix == "" || profile.UEGateway != "" || len(profile.DNSIPv4) > 0 || len(profile.PCSCFIPv4) > 0) {
 			return fmt.Errorf("config: APN %s requires a family-matched pool and PCO settings", apn)

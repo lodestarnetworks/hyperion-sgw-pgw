@@ -19,11 +19,11 @@ func validatePFCPProfile(prefix, listen, advertise, remote string, allowed []str
 		return err
 	}
 	owner := local.Addr()
-	if local.Port() == 0 || !siteControlAddress(owner, site) {
+	if local.Port() == 0 || !siteAddress(owner, site) {
 		return fmt.Errorf("config: %spfcp_listen requires a permitted private control address and non-zero port", prefix)
 	}
 	check := func(address netip.Addr, field string) error {
-		if !pfcp.SameEndpointFamily(owner, address) || !siteControlAddress(address, site) {
+		if !pfcp.SameEndpointFamily(owner, address) || !siteAddress(address, site) {
 			return fmt.Errorf("config: %s%s requires a private PFCP address in the local socket family", prefix, field)
 		}
 		return nil
@@ -64,8 +64,9 @@ func validatePFCPProfile(prefix, listen, advertise, remote string, allowed []str
 }
 
 // A deployment can add specific RFC1918 IPv4 subnets for its MME and Sxa
-// endpoints. Configured exact peer lists continue to control ingress.
-func validateSiteControlPrefixes(prefixes []netip.Prefix) error {
+// endpoints (site_control_prefixes) and for S1-U (site_access_prefixes).
+// Configured peer lists continue to control ingress.
+func validateSitePrefixes(field string, prefixes []netip.Prefix) error {
 	for _, p := range prefixes {
 		valid := false
 		for _, block := range []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("192.168.0.0/16")} {
@@ -75,12 +76,12 @@ func validateSiteControlPrefixes(prefixes []netip.Prefix) error {
 			}
 		}
 		if !valid {
-			return fmt.Errorf("config: site_control_prefixes requires canonical RFC1918 subnets: %v", p)
+			return fmt.Errorf("config: %s requires canonical RFC1918 subnets: %v", field, p)
 		}
 	}
 	return nil
 }
-func siteControlAddress(address netip.Addr, site []netip.Prefix) bool {
+func siteAddress(address netip.Addr, site []netip.Prefix) bool {
 	if privatePFCPAddress(address) {
 		return true
 	}
